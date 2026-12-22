@@ -50,7 +50,7 @@ public sealed class GitInstitutionWebModule
         var directory = Path.GetDirectoryName(Path.GetFullPath(manifestPath))!;
         if (new FileInfo(manifestPath).Length > 128 * 1024)
             throw new InvalidDataException("Institution module manifest is too large.");
-        var manifest = await File.ReadAllBytesAsync(manifestPath, cancellationToken);
+        var manifestBytes = await File.ReadAllBytesAsync(manifestPath, cancellationToken);
         if (source is null)
         {
             using var pinned = typeof(GitInstitutionWebModule).Assembly.GetManifestResourceStream(
@@ -58,10 +58,10 @@ public sealed class GitInstitutionWebModule
                 ?? throw new InvalidDataException("No build inventory for this module slot.");
             using var inventoryBytes = new MemoryStream();
             await pinned.CopyToAsync(inventoryBytes, cancellationToken);
-            if (!manifest.SequenceEqual(inventoryBytes.ToArray()))
+            if (!manifestBytes.SequenceEqual(inventoryBytes.ToArray()))
                 throw new InvalidDataException("Module manifest differs from the reviewed build.");
         }
-        var bundle = JsonSerializer.Deserialize<Bundle>(manifest)
+        var bundle = JsonSerializer.Deserialize<Bundle>(manifestBytes)
             ?? throw new InvalidDataException("Missing institution module manifest.");
         if (string.IsNullOrWhiteSpace(bundle.Id) || !Regex.IsMatch(bundle.Id, "\\A[a-z0-9-]+\\z")
             || !Regex.IsMatch(bundle.Revision ?? "", "\\A[0-9a-f]{40}\\z")
