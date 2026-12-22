@@ -1,5 +1,6 @@
 namespace AethericForge.Web.Services;
 
+using AethericForge.Web.Hosting;
 using AethericForge.Web.Models;
 using AethericForge.Web.Models.Home;
 using AethericForge.Web.Models.Shared;
@@ -9,7 +10,7 @@ public interface IHomePageService
     Task<HomePageModel> GetAsync();
 }
 
-public sealed class HomePageService : IHomePageService
+public sealed class HomePageService(ShellNavigation shell) : IHomePageService
 {
     public Task<HomePageModel> GetAsync()
     {
@@ -176,11 +177,11 @@ public sealed class HomePageService : IHomePageService
                             Description =
                                 "Hands-on learning experiences designed to help participants develop practical skills through guided projects and collaboration.",
 
-                            Action = new ActionLinkModel
+                            Action = shell.FullCampus ? new ActionLinkModel
                             {
-                                Label = "Explore Workshops",
-                                Url = "/campus-workshop"
-                            }
+                                Label = "Explore Campus",
+                                Url = "/campus"
+                            } : null
                         },
 
                         new CardModel

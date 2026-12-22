@@ -10,46 +10,72 @@ namespace AethericForge.Web.Tests;
 
 public class NavMenuTests
 {
-    private static async Task<string> Render(ShellNavigation shell, bool administrator = false, bool viewAsUser = false)
+    private static async Task<string> Render(ShellNavigation shell, bool campusArea = false, bool administrator = false, bool viewAsUser = false)
     {
-        var services = new ServiceCollection().AddSingleton(shell).BuildServiceProvider();
+        using var services = new ServiceCollection().AddSingleton(shell).BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, NullLoggerFactory.Instance);
         return await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<NavMenu>(ParameterView.FromDictionary(new Dictionary<string, object?>
-            { [nameof(NavMenu.IsAdministrator)] = administrator, [nameof(NavMenu.ViewAsUser)] = viewAsUser }))).ToHtmlString());
+            { [nameof(NavMenu.CampusArea)] = campusArea, [nameof(NavMenu.IsAdministrator)] = administrator,
+              [nameof(NavMenu.ViewAsUser)] = viewAsUser }))).ToHtmlString());
     }
 
-    [Fact]
-    public async Task Public_site_links_only_to_loaded_modules()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Public_navigation_only_links_to_public_facing_loaded_modules(bool fullCampus)
     {
-        var html = await Render(new ShellNavigation(false, new HashSet<string> { "parallel-you" }));
+        var html = await Render(new ShellNavigation(fullCampus, new HashSet<string> { "parallel-you", "library", "archive", "decisions", "world-forge" }), administrator: true);
         Assert.Contains("href=\"/parallel-you\"", html);
-        Assert.DoesNotContain("href=\"/library\"", html);
-        Assert.DoesNotContain("href=\"/world-forge\"", html);
-        Assert.DoesNotContain("href=\"/decisions\"", html);
-        Assert.DoesNotContain("href=\"/talent\"", html);
-        Assert.DoesNotContain("href=\"/campus/apply\"", html);
+        foreach (var path in new[] { "/library", "/archive", "/world-forge", "/decisions", "/talent", "/operations", "/campus/apply", "/campus/admin/membership", "/campus-workshop" })
+            Assert.DoesNotContain($"href=\"{path}\"", html);
+        Assert.Equal(fullCampus, html.Contains("href=\"/campus\""));
     }
 
     [Fact]
-    public async Task Full_campus_links_to_its_institutions_and_modules()
+    public async Task Unloaded_public_institution_is_hidden()
     {
-        var html = await Render(new ShellNavigation(true, new HashSet<string> { "library", "archive", "decisions", "world-forge" }), administrator: true);
-        Assert.Contains("href=\"/library\"", html);
-        Assert.Contains("href=\"/decisions\"", html);
-        Assert.Contains("href=\"/world-forge\"", html);
-        Assert.Contains("href=\"/talent\"", html);
-        Assert.Contains("href=\"/operations\"", html);
-        Assert.Contains("href=\"/campus/apply\"", html);
+        var html = await Render(new ShellNavigation(false, new HashSet<string>()), campusArea: true);
         Assert.DoesNotContain("href=\"/parallel-you\"", html);
+        Assert.DoesNotContain("href=\"/campus\"", html);
     }
+
+    [Fact]
+    public async Task Campus_navigation_links_to_active_workspaces_and_not_backend_routes()
+    {
+        var html = await Render(new ShellNavigation(true, new HashSet<string> { "library", "archive", "decisions", "world-forge" }), campusArea: true, administrator: true);
+        foreach (var path in new[] { "/campus", "/library", "/decisions", "/world-forge", "/talent", "/operations", "/campus/apply", "/campus-workshop", "/campus/admin/membership" })
+            Assert.Contains($"href=\"{path}\"", html);
+        Assert.DoesNotContain("href=\"/archive\"", html);
+        Assert.DoesNotContain("href=\"/parallel-you\"", html);
+        Assert.DoesNotContain("href=\"/#mission\"", html);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, true)]
     public async Task Management_links_are_hidden_from_users_and_view_as_user(bool administrator, bool viewAsUser)
     {
-        var html = await Render(new ShellNavigation(true, new HashSet<string>()), administrator, viewAsUser);
+        var html = await Render(new ShellNavigation(true, new HashSet<string>()), campusArea: true, administrator: administrator, viewAsUser: viewAsUser);
         Assert.DoesNotContain("href=\"/talent\"", html);
         Assert.DoesNotContain("href=\"/operations\"", html);
+        Assert.DoesNotContain("href=\"/campus/admin/membership\"", html);
+    }
+
+    [Theory]
+    [InlineData("/campus", true)]
+    [InlineData("/Campus", true)]
+    [InlineData("campus/apply?source=home", true)]
+    [InlineData("/campus-workshop", true)]
+    [InlineData("/talent/example", true)]
+    [InlineData("/operations", true)]
+    [InlineData("/projects", false)]
+    [InlineData("/", false)]
+    [InlineData("/campus-other", false)]
+    [InlineData("/parallel-you", false)]
+    public void Campus_navigation_scope_is_path_segment_based(string path, bool expected)
+    {
+        Assert.Equal(expected, new ShellNavigation(true, new HashSet<string>()).IsCampusPath(path));
+        Assert.False(new ShellNavigation(false, new HashSet<string>()).IsCampusPath(path));
     }
 }
