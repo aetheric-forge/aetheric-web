@@ -1,24 +1,36 @@
+networks:
+  aetheric-platform:
+    external: true
+    name: ${AETHERIC_PLATFORM_NETWORK:-aetheric-platform}
 services:
   web:
     build:
       context: ..
       dockerfile: Dockerfile
     image: aetheric-web:local
-    env_file:
-      - ${AETHERIC_ENV_FILE:-.env.local}
-    environment:
-      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
-      ASPNETCORE_URLS: http://+:8080
     entrypoint:
       - /bin/sh
       - -c
     command:
       - update-ca-certificates >/dev/null && exec dotnet AethericForge.Web.dll
-    init: true
+    env_file:
+      - ${AETHERIC_CAMPUS_ENV_DIR:-/opt/aetheric/campus}/.env.keycloak
+      - ${AETHERIC_CAMPUS_ENV_DIR:-/opt/aetheric/campus}/.env.mongodb
+      - ${AETHERIC_CAMPUS_ENV_DIR:-/opt/aetheric/campus}/.env.rabbitmq
+      - ${AETHERIC_CAMPUS_ENV_DIR:-/opt/aetheric/campus}/.env.redis
+      - ${AETHERIC_CAMPUS_ENV_DIR:-/opt/aetheric/campus}/.env.s3
+      - ${AETHERIC_CAMPUS_ENV_DIR:-/opt/aetheric/campus}/.env.web-host
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ASPNETCORE_URLS: http://+:8080
     extra_hosts:
-      - "sso-dev.aethericforge.ca:host-gateway"
-      - "sso.aethericforge.ca:host-gateway"
+      - "${AETHERIC_DEV_SSO_HOSTNAME:-sso-dev.aethericforge.ca}:host-gateway"
+      - "${AETHERIC_SSO_HOSTNAME:-sso.aethericforge.ca}:${AETHERIC_SSO_ADDRESS:-192.168.1.240}"
+    restart: unless-stopped
+    init: true
+    networks:
+      - aetheric-platform
     ports:
       - "127.0.0.1:8090:8080"
     volumes:
-      - ${STEP_CA_ROOT_CERT:-./.certificates/step-ca-root-ca.crt}:/usr/local/share/ca-certificates/step-ca-root-ca.crt:ro
+      - ${STEP_CA_ROOT_CERT:-/opt/aetheric/platform/pki/root_ca.crt}:/usr/local/share/ca-certificates/step-ca-root-ca.crt:ro

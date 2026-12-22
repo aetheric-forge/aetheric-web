@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.HttpOverrides;
+using System.Net;
 using AethericForge.Runtime.Institutions.Faculty;
 using AethericForge.Runtime.Institutions.Campus;
 using Aetheric.Provisioning.Definitions;
@@ -132,6 +134,15 @@ else
     builder.Services.AddSingleton<ICampaignCatalog, EmptyCampaignCatalog>();
 
 var app = builder.Build();
+
+// Preserve HTTPS and client identity from the explicitly configured nginx proxy.
+var forwarded = new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+if (IPAddress.TryParse(builder.Configuration["ReverseProxy:KnownProxy"], out var proxy))
+    forwarded.KnownProxies.Add(proxy);
+app.UseForwardedHeaders(forwarded);
 
 // Configure the HTTP request pipeline.
 if (!app.Environment.IsDevelopment())

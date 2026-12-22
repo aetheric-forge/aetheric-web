@@ -106,3 +106,63 @@ after writing. Repeating it preserves group IDs. The output contains IDs and set
 status, never credentials or tokens. `RootCredentials__Directory` and
 `RootCredentials__KeyDirectory` override the default admin store paths.
 Neither command submits a provisioning request or changes web hosting mode.
+
+
+## Internal Campus deployment and web activation
+
+The internal web container joins the existing platform Docker network, listens on
+loopback port 8090 via nginx, trusts the platform CA, and forwards the original
+HTTPS scheme and client IP only through the configured trusted proxy. Set
+`ReverseProxy__KnownProxy` in the web-host environment file to the actual nginx
+peer address as seen by ASP.NET Core. Do not globally trust forwarded headers.
+
+The Compose deployment uses these environment overrides (defaults preserve the
+working internal installation):
+
+| Variable | Default |
+| --- | --- |
+| `AETHERIC_PLATFORM_NETWORK` | `aetheric-platform` |
+| `AETHERIC_CAMPUS_ENV_DIR` | `/opt/aetheric/campus` |
+| `AETHERIC_SSO_HOSTNAME` | `sso.aethericforge.ca` |
+| `AETHERIC_SSO_ADDRESS` | `192.168.1.240` |
+| `AETHERIC_DEV_SSO_HOSTNAME` | `sso-dev.aethericforge.ca` |
+| `STEP_CA_ROOT_CERT` | `/opt/aetheric/platform/pki/root_ca.crt` |
+| `ASPNETCORE_ENVIRONMENT` | `Production` |
+
+The Campus directory contains the separate `.env.keycloak`, `.env.mongodb`,
+`.env.rabbitmq`, `.env.redis`, `.env.s3`, and `.env.web-host` files. Supply
+deployment overrides to Compose via the shell or its interpolation env file.
+Do not commit service credentials.
+
+The activation tool now authenticates using the encrypted store's
+`provisioner-client` service account with the OAuth client-credentials grant,
+not the Keycloak root user's password. The stored issuer and client identity
+must match the target. All operations accept an existing enabled username or
+UUID. `configure-web` reconciles exact HTTPS login/logout callbacks and the
+full-path `groups` claim on an existing confidential Campus client, retaining
+unrelated callback URIs and mapper settings. Ambiguous/incompatible group
+mappers are rejected before mutation. This operation does not create memberships.
+
+```sh
+dotnet Decisions.Activation.dll configure-web <existing-sso-username-or-uuid>
+```
+
+Parameters for the activation process (independent of Compose interpolation):
+
+| Variable | Default |
+| --- | --- |
+| `Activation__KeycloakBaseUrl` | `https://sso.aethericforge.ca` |
+| `Activation__Realm` | `int.aethericforge.ca` |
+| `Activation__ProvisionerClientId` | `provisioner` |
+| `Activation__WebClientId` | `forge-campus` |
+| `Activation__CampusOrigins` | `https://aethericforge.ca;https://www.aethericforge.ca` |
+
+Origins are semicolon-separated HTTPS origins, without path, query, fragment,
+or credentials. Set them to the actual public-facing HTTPS origins of the target
+deployment. The existing encrypted credential-store path overrides still apply.
+
+Build the isolated activation image from the repository root with
+`docker build -f Dockerfile.activation -t aetheric-activation:local .`.
+Run it on the trusted platform network with the encrypted credential store and
+key directory mounted read-only, the deployment settings, and appropriate CA
+trust. Never include the decrypted credentials in the image or logs.
