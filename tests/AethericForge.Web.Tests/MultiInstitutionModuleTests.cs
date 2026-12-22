@@ -42,23 +42,18 @@ public sealed class MultiInstitutionModuleTests
         public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(
             new AuthenticationState(new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity())));
     }
-    private sealed class BundledSource(string manifest) : IDefinitionSource
+    [Fact]
+    public async Task A_different_slot_cannot_authorize_a_valid_module()
     {
-        public Task<SourceLoadResult> LoadAsync(DefinitionSourceRequest request, CancellationToken cancellationToken = default)
-        {
-            SourceDocument Read(string path)
-            {
-                var text = File.ReadAllText(Path.Combine(Path.GetDirectoryName(manifest)!, path));
-                return new(text, new(request.Repository, request.Revision, path,
-                    Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))));
-            }
-            return Task.FromResult(new SourceLoadResult(new(Read(request.DefinitionPath), Read(request.BindingsPath)), []));
-        }
+        var path = Path.Combine(AppContext.BaseDirectory, "modules", "world-forge", "module.json");
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => GitInstitutionWebModule.LoadBundledAsync(path, "library"));
+        Assert.Contains("differs from the reviewed build", error.Message);
     }
+
     private static Task<GitInstitutionWebModule> Load(string id)
     {
         var manifest = Path.Combine(AppContext.BaseDirectory, "modules", id, "module.json");
-        return GitInstitutionWebModule.LoadAsync(manifest, new BundledSource(manifest));
+        return GitInstitutionWebModule.LoadBundledAsync(manifest, id);
     }
     private static IConfiguration Config() => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
     {

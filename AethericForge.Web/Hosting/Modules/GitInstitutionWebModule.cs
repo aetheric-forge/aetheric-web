@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Aetheric.Provisioning.Definitions;
@@ -33,13 +34,34 @@ public sealed class GitInstitutionWebModule
         (Source, Definition, _factory, _configure, _directory, _loadContext) =
             (source, definition, factory, configure, directory, AssemblyLoadContext.GetLoadContext(factory.GetType().Assembly)!);
 
-    public static async Task<GitInstitutionWebModule> LoadAsync(string manifestPath, IDefinitionSource source,
+    // CI builds the module from a pinned Git checkout and embeds its inventory in the shell.
+    // A replacement manifest on disk cannot authorize a different definition or binary.
+    public static Task<GitInstitutionWebModule> LoadBundledAsync(string manifestPath, string expectedId,
+        CancellationToken cancellationToken = default) =>
+        LoadCoreAsync(manifestPath, null, expectedId, cancellationToken);
+
+    public static Task<GitInstitutionWebModule> LoadAsync(string manifestPath, IDefinitionSource source,
+        CancellationToken cancellationToken = default) =>
+        LoadCoreAsync(manifestPath, source, null, cancellationToken);
+
+    private static async Task<GitInstitutionWebModule> LoadCoreAsync(string manifestPath, IDefinitionSource? source, string? expectedId,
         CancellationToken cancellationToken = default)
     {
         var directory = Path.GetDirectoryName(Path.GetFullPath(manifestPath))!;
         if (new FileInfo(manifestPath).Length > 128 * 1024)
             throw new InvalidDataException("Institution module manifest is too large.");
-        var bundle = JsonSerializer.Deserialize<Bundle>(await File.ReadAllBytesAsync(manifestPath, cancellationToken))
+        var manifest = await File.ReadAllBytesAsync(manifestPath, cancellationToken);
+        if (source is null)
+        {
+            using var pinned = typeof(GitInstitutionWebModule).Assembly.GetManifestResourceStream(
+                $"Pinned.{expectedId}{Path.DirectorySeparatorChar}module.json")
+                ?? throw new InvalidDataException("No build inventory for this module slot.");
+            using var inventoryBytes = new MemoryStream();
+            await pinned.CopyToAsync(inventoryBytes, cancellationToken);
+            if (!manifest.SequenceEqual(inventoryBytes.ToArray()))
+                throw new InvalidDataException("Module manifest differs from the reviewed build.");
+        }
+        var bundle = JsonSerializer.Deserialize<Bundle>(manifest)
             ?? throw new InvalidDataException("Missing institution module manifest.");
         if (string.IsNullOrWhiteSpace(bundle.Id) || !Regex.IsMatch(bundle.Id, "\\A[a-z0-9-]+\\z")
             || !Regex.IsMatch(bundle.Revision ?? "", "\\A[0-9a-f]{40}\\z")
@@ -62,11 +84,27 @@ public sealed class GitInstitutionWebModule
         foreach (var stylesheet in bundle.Stylesheets)
             if (!bundle.Files.ContainsKey("wwwroot/" + stylesheet))
                 throw new InvalidDataException("Module stylesheet is not in its build inventory.");
-        var result = await source.LoadAsync(new DefinitionSourceRequest(bundle.Repository, bundle.Revision!,
-            bundle.DefinitionPath, bundle.BindingsPath), cancellationToken);
-        if (result.Bundle is null || result.Issues.Length != 0)
-            throw new InvalidDataException("Institution Git loading failed: " + string.Join(", ", result.Issues.Select(x => x.Code)));
-        var git = result.Bundle;
+        SourceBundle git;
+        if (source is null)
+        {
+            async Task<SourceDocument> ReadAsync(string path)
+            {
+                if (!bundle.Files.ContainsKey(path)) throw new InvalidDataException("Missing YAML inventory entry.");
+                var bytes = await File.ReadAllBytesAsync(ContainedPath(directory, path), cancellationToken);
+                if (bytes.Length > PublicGitHubSource.MaxDocumentBytes) throw new InvalidDataException("Oversized module YAML.");
+                return new(new UTF8Encoding(false, true).GetString(bytes), new(bundle.Repository, bundle.Revision!, path,
+                    Convert.ToHexStringLower(SHA256.HashData(bytes))));
+            }
+            git = new(await ReadAsync(bundle.DefinitionPath), await ReadAsync(bundle.BindingsPath));
+        }
+        else
+        {
+            var result = await source.LoadAsync(new DefinitionSourceRequest(bundle.Repository, bundle.Revision!,
+                bundle.DefinitionPath, bundle.BindingsPath), cancellationToken);
+            if (result.Bundle is null || result.Issues.Length != 0)
+                throw new InvalidDataException("Institution Git loading failed: " + string.Join(", ", result.Issues.Select(x => x.Code)));
+            git = result.Bundle;
+        }
         if (git.Definition.Provenance.Commit != bundle.Revision || git.Bindings.Provenance.Commit != bundle.Revision
             || git.Definition.Provenance.Repository != bundle.Repository || git.Bindings.Provenance.Repository != bundle.Repository
             || git.Definition.Provenance.ContentHash != bundle.DefinitionHash || git.Bindings.Provenance.ContentHash != bundle.BindingsHash)
