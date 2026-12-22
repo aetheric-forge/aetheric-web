@@ -94,10 +94,10 @@ an inventory of its private assemblies and Razor assets under `AethericForge.Web
 These generated bundles are ignored by Git and copied as opaque build/publish output; their
 Razor and JavaScript assets are not recompiled as shell components.
 
-When Parallel You is enabled, the existing `PublicGitHubSource` loads its definition and
-bindings from the exact bundled repository commit. The shell verifies the document hashes,
+When Parallel You is enabled, the shell checks its bundle inventory against the copy embedded
+at build time and reads the pinned definition and bindings locally. The shell verifies the document hashes,
 module file inventory, institution identity, and version before using the existing
-`InstitutionPluginLoader` to discover its factory. A missing bundle, failed Git load,
+`InstitutionPluginLoader` to discover its factory. A missing bundle, invalid YAML,
 revision/hash mismatch, or incompatible web adapter fails startup. Disabled Parallel You
 requires neither Git access nor its configuration.
 
@@ -109,10 +109,8 @@ factory can mount the institution under the existing full-campus parent. Workflo
 provider implementations remain private to the plugin load context; institution contracts
 and ASP.NET Core framework types are shared with the shell.
 
-The Git loader loads institution definitions; the image build supplies the matching compiled
-plugin. No SDK, repository build, or arbitrary branch execution occurs in the running shell.
-A revision change requires a new module bundle and web image. Startup requires outbound public
-GitHub access and is subject to its unauthenticated API limits.
+The image build supplies the reviewed definitions and matching compiled plugin. No SDK, repository build, or arbitrary branch execution occurs in the running shell.
+A revision change requires a new module bundle and web image. Module startup requires no GitHub API calls.
 
 The deployment-managed Parallel You consumer artifact continues to supply the existing
 institution instance, scoped Library/Workbench settings, and web OIDC client. This change

@@ -60,6 +60,7 @@
   <ItemGroup>
     <Content Remove="modules/**" />
     <None Remove="modules/**" />
+    <EmbeddedResource Include="modules/**/module.json" LogicalName="Pinned.%(RecursiveDir)module.json" />
     <InstitutionModuleFile Include="modules/**/*" />
   </ItemGroup>
   <!-- Plugin assets are opaque output, not Razor inputs of this shell. -->

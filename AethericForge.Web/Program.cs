@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.HttpOverrides;
 using System.Net;
 using AethericForge.Runtime.Institutions.Faculty;
 using AethericForge.Runtime.Institutions.Campus;
-using Aetheric.Provisioning.Definitions;
 using AethericForge.Web.Hosting.Modules;
 using AethericForge.Web.Marketing;
 using AethericContracts.Membership;
@@ -55,10 +54,9 @@ foreach (var spec in specs)
     var originalCount = builder.Services.Count;
     try
     {
-        using var gitHttp = PublicGitHubSource.CreateHttpClient();
         var bundle = builder.Configuration[spec.Section + ":Module:BundlePath"]
             ?? Path.Combine(builder.Environment.ContentRootPath, "modules", spec.Id, "module.json");
-        var module = await GitInstitutionWebModule.LoadAsync(bundle, new PublicGitHubSource(gitHttp));
+        var module = await GitInstitutionWebModule.LoadBundledAsync(bundle, spec.Id);
         if (managed && (module.Source.Revision != activation!.Revision || module.Source.Repository != WorldForgeActivation.Repository))
             throw new InvalidDataException();
         if (module.Source.Id != spec.Id || module.Source.ConfigurationSection != spec.Section)
