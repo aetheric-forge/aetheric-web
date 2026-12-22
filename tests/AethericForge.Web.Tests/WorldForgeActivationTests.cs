@@ -16,6 +16,11 @@ public class WorldForgeActivationTests
         try
         {
             var config = new ConfigurationManager { ["WorldForge:Enabled"] = "true" };
+            config["Registry:Keycloak:ClientId"] = "test";
+            config["Registry:Keycloak:ClientSecret"] = "fixture";
+            config["Keycloak:Authority"] = "https://localhost";
+            config["Keycloak:Realm"] = "test";
+            config["PublicSite:ProtectionKeyDirectory"] = root.FullName;
             var activation = new WorldForgeActivation(root.FullName, root.FullName, root.FullName, "test");
             File.WriteAllText(Path.Combine(root.FullName, "world-forge.json"), JsonSerializer.Serialize(
                 new WorldForgeActivation.Intent(Guid.NewGuid(), enabled, Guid.NewGuid(), new string('a', 40), DateTimeOffset.UtcNow)));

@@ -45,6 +45,11 @@ public sealed class WorldForgeActivation(string desired, string observed, string
             if (bytes is null) return;
             intent = JsonSerializer.Deserialize<Intent>(bytes, Strict) ?? throw new InvalidDataException();
             if (!intent.Enabled) return;
+            // A previously anonymous host must remain usable if sign-in is not ready.
+            var identity = InstitutionServiceConfiguration.Resolve(configuration, "Registry", "Keycloak");
+            if (string.IsNullOrWhiteSpace(identity["Keycloak:Realm"]) || string.IsNullOrWhiteSpace(identity["Keycloak:Authority"])
+                || (configuration.GetValue("PublicSite:Enabled", true) && string.IsNullOrWhiteSpace(configuration["PublicSite:ProtectionKeyDirectory"])))
+                throw new InvalidDataException();
             var artifact = Watch(Path.Combine(consumer, "configuration.json")) ?? throw new InvalidDataException();
             var manifest = JsonSerializer.Deserialize<ConsumerConfiguration>(artifact, Strict) ?? throw new InvalidDataException();
             if (intent.Change == Guid.Empty || intent.Request == Guid.Empty || manifest.ProvisioningRequestId != intent.Request
