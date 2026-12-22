@@ -9,6 +9,7 @@ uses `InstitutionPluginLoader` to discover the package's factory and web adapter
 | Parallel You | `aetheric-forge/parallel-you` | Institution | `/parallel-you/*` |
 | Library | `aetheric-forge/library` | Institution | `/library`, `/library/articles/*` |
 | Archive | `aetheric-forge/archive` | Backend institution | None |
+| World Forge | `aetheric-forge/world-forge` | Institution | `/world-forge/*` |
 | Decisions | `aetheric-forge/adr-campus` | Organization under the Administration faculty | `/decisions/*` |
 
 `institution-modules.json` and the matching `institutions/*` Git submodules identify
@@ -24,7 +25,7 @@ dotnet test tests/AethericForge.Web.Tests --configuration Release
 docker build -t aethericforge-web:modules-review .
 ```
 
-All bundles are required when building the image. Only selected modules load at runtime.
+All bundles (including World Forge) are required when building the image. For local module work, use `python3 scripts/build-institution-modules.py --module world-forge` to rebuild only that bundle. Only selected modules load at runtime.
 A revision change requires a new bundle and image. Selected modules require outbound
 HTTPS access to public GitHub at startup; there is no SDK or repository build in the pod.
 The shell rejects a bundle assigned to the wrong configured module slot.
@@ -114,3 +115,18 @@ after source review and deployment.
 
 For the existing Administration owner and production activation prerequisites, see
 [Decisions activation](decisions-activation.md).
+
+
+## World Forge (institutional bootstrap)
+
+The World Forge module is pinned like Library but is opt-in even in full campus mode.
+It owns a MongoDB database for the world catalogue, independent of the Library.
+Register the same reviewed revision in Admin's institution deployments and provision
+its `knowledge` resource using the institution binding. Supply the institution-scoped
+MongoDB consumer settings to the web deployment and set `WorldForge:Enabled=true`
+only when that resource is ready; do not reuse Library or platform root credentials.
+Until enabled, the module's routes return 404 and no navigation link is shown.
+
+The initial bootstrap does not extend the runtime's version-specific automated
+consumer handoff profiles. The operator must arrange scoped credential delivery
+and enable the module separately. No live services are redeployed by these changes.

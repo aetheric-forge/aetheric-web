@@ -277,6 +277,7 @@ public static class ForgeCampusExtensions
                 static (template, sp, parent) => new WorkbenchContext(template, sp, parent));
 
             serviceProvider.GetRequiredKeyedService<GitInstitutionWebModule>("parallel-you").Register(campus, serviceProvider);
+            serviceProvider.GetKeyedService<GitInstitutionWebModule>("world-forge")?.Register(campus, serviceProvider);
 
             campus.RegisterFaculty<IArchitectureFaculty>(
                 campusTemplate, serviceProvider, "Architecture", "Principal Architect",

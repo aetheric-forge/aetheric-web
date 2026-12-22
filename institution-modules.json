@@ -70,6 +70,20 @@
         "AethericForge.Runtime.Institutions.PostOffice",
         "AethericForge.Runtime.Institutions.Decisions"
       ]
+    },
+    {
+      "Id": "world-forge",
+      "Repository": "https://github.com/aetheric-forge/world-forge",
+      "Revision": "d58a4388e73eab99dcfe1a2ea3eaf301711521f9",
+      "SourcePath": "institutions/world-forge",
+      "ConfigurationSection": "WorldForge",
+      "Project": "WorldForge.Web/WorldForge.Web.csproj",
+      "Assembly": "WorldForge.Web.dll",
+      "DefinitionPath": "institution/world-forge.yaml",
+      "BindingsPath": "institution/world-forge.bindings.yaml",
+      "Stylesheets": [
+        "_content/WorldForge.Web/world-forge.css"
+      ]
     }
   ]
 }

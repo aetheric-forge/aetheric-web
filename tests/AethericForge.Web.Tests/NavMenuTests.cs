@@ -25,6 +25,7 @@ public class NavMenuTests
         var html = await Render(new ShellNavigation(false, new HashSet<string> { "parallel-you" }));
         Assert.Contains("href=\"/parallel-you\"", html);
         Assert.DoesNotContain("href=\"/library\"", html);
+        Assert.DoesNotContain("href=\"/world-forge\"", html);
         Assert.DoesNotContain("href=\"/decisions\"", html);
         Assert.DoesNotContain("href=\"/talent\"", html);
         Assert.DoesNotContain("href=\"/campus/apply\"", html);
@@ -33,9 +34,10 @@ public class NavMenuTests
     [Fact]
     public async Task Full_campus_links_to_its_institutions_and_modules()
     {
-        var html = await Render(new ShellNavigation(true, new HashSet<string> { "library", "archive", "decisions" }), administrator: true);
+        var html = await Render(new ShellNavigation(true, new HashSet<string> { "library", "archive", "decisions", "world-forge" }), administrator: true);
         Assert.Contains("href=\"/library\"", html);
         Assert.Contains("href=\"/decisions\"", html);
+        Assert.Contains("href=\"/world-forge\"", html);
         Assert.Contains("href=\"/talent\"", html);
         Assert.Contains("href=\"/operations\"", html);
         Assert.Contains("href=\"/campus/apply\"", html);

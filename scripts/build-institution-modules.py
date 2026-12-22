@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build pinned Git institution plugins without referencing them from the shell project."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -9,7 +10,13 @@ import subprocess
 
 root = Path(__file__).resolve().parents[1]
 shared = {"AethericForge.Runtime.Abstractions.Interfaces", "AethericForge.Runtime.Institutions.Abstractions", "AethericForge.Runtime.Models"}
-for spec in json.loads((root / "institution-modules.json").read_text())["Modules"]:
+specs = json.loads((root / "institution-modules.json").read_text())["Modules"]
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--module", choices=[spec["Id"] for spec in specs], help="Build only the named module; omit for a full bundle build.")
+args = parser.parse_args()
+for spec in specs:
+    if args.module is not None and spec["Id"] != args.module:
+        continue
     assert re.fullmatch(r"[a-z0-9-]+", spec["Id"])
     source = (root / spec["SourcePath"]).resolve()
     assert source.is_relative_to(root)

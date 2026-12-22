@@ -20,3 +20,6 @@
 [submodule "institutions/decisions"]
 	path = institutions/decisions
 	url = https://github.com/aetheric-forge/adr-campus.git
+[submodule "institutions/world-forge"]
+	path = institutions/world-forge
+	url = https://github.com/aetheric-forge/world-forge.git

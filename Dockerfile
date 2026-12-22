@@ -8,7 +8,8 @@ COPY . .
 RUN test -f AethericForge.Web/modules/parallel-you/module.json \
     && test -f AethericForge.Web/modules/library/module.json \
     && test -f AethericForge.Web/modules/archive/module.json \
-    && test -f AethericForge.Web/modules/decisions/module.json
+    && test -f AethericForge.Web/modules/decisions/module.json \
+    && test -f AethericForge.Web/modules/world-forge/module.json
 RUN dotnet restore AethericForge.Web/AethericForge.Web.csproj
 RUN dotnet publish AethericForge.Web/AethericForge.Web.csproj \
     -c Release \

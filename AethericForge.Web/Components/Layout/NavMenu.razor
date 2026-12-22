@@ -51,6 +51,11 @@
             <span class="sidebar-nav__subheading">Federation &middot; Envoy</span>
             <span class="sidebar-nav__subheading">Governance &middot; Council</span>
 
+            @if (Shell.HasModule("world-forge"))
+            {
+                <a href="/world-forge">World Forge</a>
+            }
+
             @if (Shell.HasModule("parallel-you"))
             {
                 <a href="/parallel-you">Parallel You</a>
