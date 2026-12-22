@@ -3,7 +3,7 @@
     {
       "Id": "parallel-you",
       "Repository": "https://github.com/aetheric-forge/parallel-you",
-      "Revision": "055551d6eba7e525665b89186ac914e46c8d3293",
+      "Revision": "37a151589dc91ee01738465ceb83012cd8b07683",
       "SourcePath": "institutions/parallel-you",
       "Project": "ParallelYou.Web/ParallelYou.Web.csproj",
       "AssetHost": "ParallelYou.Host/ParallelYou.Host.csproj",
@@ -19,7 +19,7 @@
     {
       "Id": "library",
       "Repository": "https://github.com/aetheric-forge/library",
-      "Revision": "e09433f55ad82bec2416c4f10ec14ee6f78a7493",
+      "Revision": "566b816ecfd884b4a502e2de254610d6bd149925",
       "SourcePath": "institutions/library",
       "ConfigurationSection": "Library",
       "Project": "Library.Web/Library.Web.csproj",
@@ -36,7 +36,7 @@
     {
       "Id": "archive",
       "Repository": "https://github.com/aetheric-forge/archive",
-      "Revision": "93291a01eeb7014d6ae6b1b895d73395f3321ba1",
+      "Revision": "b0bbca9a1b754e414df1c291fc87eb5432947779",
       "SourcePath": "institutions/archive",
       "ConfigurationSection": "Archive",
       "Project": "Archive.Web/Archive.Web.csproj",
@@ -51,7 +51,7 @@
     {
       "Id": "decisions",
       "Repository": "https://github.com/aetheric-forge/adr-campus",
-      "Revision": "44f096d745215ceb339754df9cddc94ce9a56e88",
+      "Revision": "b6f11d9d142b379b46e79b551d585d7d31f5626c",
       "SourcePath": "institutions/decisions",
       "ConfigurationSection": "Decisions",
       "Project": "src/AdrCampus.Web.Module/AdrCampus.Web.Module.csproj",
