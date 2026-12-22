@@ -1,0 +1,106 @@
+.campus-page {
+    max-width: 78rem;
+    margin: auto;
+    padding: clamp(1rem, 3.5vw, 3rem);
+}
+
+.campus-hero {
+    padding: clamp(2rem, 5vw, 4rem);
+    border-radius: 1rem;
+    background: linear-gradient(120deg, #08111f 12%, #142b40 100%);
+    color: var(--color-text-inverse);
+    border: 1px solid #253d51;
+}
+
+.campus-hero h1 {
+    color: var(--color-text-inverse);
+    font-size: clamp(2.5rem, 5vw, 4.5rem);
+    letter-spacing: -.04em;
+    margin-bottom: .8rem;
+}
+
+.campus-hero p {
+    max-width: 38rem;
+    font-size: clamp(1rem, 2vw, 1.2rem);
+    color: var(--color-text-inverse-muted);
+}
+
+.campus-hero__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .75rem;
+    margin-top: 1.5rem;
+}
+
+.campus-button {
+    display: inline-block;
+    padding: .7rem 1rem;
+    border: 1px solid var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-ink);
+    font-weight: 700;
+    border-radius: .5rem;
+    text-decoration: none;
+}
+
+.campus-button--secondary {
+    background: transparent;
+    color: var(--color-accent);
+}
+
+.campus-directory {
+    margin-top: 2.5rem;
+}
+
+.campus-directory h2 {
+    font-size: 1.6rem;
+    margin-bottom: 1rem;
+}
+
+.campus-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 1rem;
+}
+
+.campus-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 1.4rem;
+    border: 1px solid var(--color-border);
+    border-radius: .8rem;
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+    text-decoration: none;
+}
+
+.campus-card h3 {
+    font-size: 1.2rem;
+    margin-bottom: .5rem;
+}
+
+.campus-card p {
+    color: var(--color-text-muted);
+    flex: 1;
+    margin-bottom: 1.3rem;
+}
+
+.campus-card--link:hover {
+    border-color: var(--color-accent-dark);
+    box-shadow: 0 .5rem 1.6rem rgb(8 17 31 / 7%);
+}
+
+.campus-card__action {
+    color: var(--color-accent-dark);
+    font-weight: 700;
+}
+
+.campus-card__status {
+    color: var(--color-text-muted);
+    font-size: .8rem;
+}
+
+.campus-services-title {
+    margin-top: 2.5rem;
+}

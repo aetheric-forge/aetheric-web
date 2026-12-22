@@ -1,0 +1,45 @@
+@page "/campus"
+@using AethericForge.Web.Hosting
+@using Microsoft.AspNetCore.Authorization
+@attribute [AllowAnonymous]
+@inject ShellNavigation Shell
+
+<PageTitle>Forge Campus | Aetheric Forge</PageTitle>
+
+@if (Shell.FullCampus)
+{
+    <div class="campus-page">
+        <header class="campus-hero">
+            <h1>Forge Campus</h1>
+            <p>A place to build together, develop knowledge and put ideas into practice.</p>
+            <div class="campus-hero__actions">
+                <a class="campus-button" href="/campus#institutions">Explore the institutions</a>
+                <a class="campus-button campus-button--secondary" href="/campus/apply">Join Campus</a>
+            </div>
+        </header>
+        <section id="institutions" class="campus-directory" aria-labelledby="directory-heading">
+            <h2 id="directory-heading">Institutions</h2>
+            <div class="campus-grid">
+                @foreach (var institution in Shell.CampusInstitutions.Where(entry => entry.Route is not null))
+                {
+                    <a class="campus-card campus-card--link" href="@institution.Route">
+                        <h3>@institution.Name</h3>
+                        <p>@institution.Description</p>
+                        <span class="campus-card__action">Open workspace <span aria-hidden="true">→</span></span>
+                    </a>
+                }
+            </div>
+            <h2 class="campus-services-title">Institutional services</h2>
+            <div class="campus-grid">
+                @foreach (var institution in Shell.CampusInstitutions.Where(entry => entry.Route is null))
+                {
+                    <article class="campus-card campus-card--service">
+                        <h3>@institution.Name</h3>
+                        <p>@institution.Description</p>
+                        <span class="campus-card__status">Backend service</span>
+                    </article>
+                }
+            </div>
+        </section>
+    </div>
+}

@@ -130,3 +130,16 @@ Until enabled, the module's routes return 404 and no navigation link is shown.
 The initial bootstrap does not extend the runtime's version-specific automated
 consumer handoff profiles. The operator must arrange scoped credential delivery
 and enable the module separately. No live services are redeployed by these changes.
+
+## Campus directory and public navigation
+
+The public home and project pages link only to public-facing loaded institutions
+(currently Parallel You) and, in full-campus mode, a single Campus gateway at
+`/campus`. The Campus directory and sidebar use the same shell navigation
+catalogue, filtered by successfully loaded modules. Backend institutions appear
+in the directory without fabricated workspace routes. Administration links remain
+limited to the administrator view. Public-only hosts do not serve Campus pages.
+
+The shell keeps explicit presentation metadata until the institution module
+contract can supply its own navigation descriptors. Adding a new workspace
+requires declaring its route and intended public visibility in that catalogue.

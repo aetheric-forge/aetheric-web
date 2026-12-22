@@ -4,17 +4,18 @@
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject IAuthorizationService AuthorizationService
 @inject NavigationManager NavigationManager
+@inject ShellNavigation Shell
 
 <div class="app-shell">
     <aside class="app-sidebar">
-        <NavMenu IsAdministrator="_isAdministrator" ViewAsUser="_viewAsUser" />
+        <NavMenu CampusArea="IsCampusArea" IsAdministrator="_isAdministrator" ViewAsUser="_viewAsUser" />
     </aside>
 
     <div class="app-main">
         <header class="app-topbar">
-            <a class="app-topbar__brand" href="/" aria-label="Aetheric Forge home">
+            <a class="app-topbar__brand" href="@(IsCampusArea ? "/campus" : "/")" aria-label="@(IsCampusArea ? "Forge Campus home" : "Aetheric Forge home")">
                 <span class="app-topbar__mark" aria-hidden="true"><span></span></span>
-                <strong>Aetheric Forge</strong>
+                <strong>@(IsCampusArea ? "Forge Campus" : "Aetheric Forge")</strong>
             </a>
 
             <div class="app-topbar__spacer"></div>
@@ -68,6 +69,8 @@
 @code {
     [CascadingParameter]
     private HttpContext? HttpContext { get; set; }
+
+    private bool IsCampusArea => Shell.IsCampusPath(NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
 
     private bool _isAdministrator;
     private bool _viewAsUser;

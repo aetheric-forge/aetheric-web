@@ -1,8 +1,8 @@
 @using AethericForge.Web.Hosting
 @inject ShellNavigation Shell
 
-<nav class="sidebar-nav" aria-label="Primary navigation">
-    @if (IsAdministrator && !ViewAsUser)
+<nav class="sidebar-nav" aria-label="@(CampusArea && Shell.FullCampus ? "Campus navigation" : "Public navigation")">
+    @if (CampusArea && Shell.FullCampus && IsAdministrator && !ViewAsUser)
     {
         <div class="sidebar-nav__banner">Administrator mode</div>
     }
@@ -14,76 +14,74 @@
     </label>
 
     <div class="sidebar-nav__links">
-        <div class="sidebar-nav__section">
-            <span class="sidebar-nav__heading">Explore</span>
-            <a href="/#mission">Mission</a>
-            <a href="/projects">Projects</a>
-            <a href="/#resources">Resources</a>
-        </div>
-
-        <div class="sidebar-nav__section">
-            <span class="sidebar-nav__heading">Institutions</span>
-            <span class="sidebar-nav__subheading">Architecture &middot; Principal Architect</span>
-            @if (Shell.HasModule("library"))
-            {
-                <a href="/library">Library</a>
-            }
-            <span class="sidebar-nav__subheading">Administration &middot; Administrator</span>
-            @if (Shell.HasModule("decisions"))
-            {
-                <a href="/decisions">Decisions</a>
-            }
-
-            <span class="sidebar-nav__subheading">Design &middot; Director</span>
-            @if (Shell.FullCampus && IsAdministrator && !ViewAsUser)
-            {
-                <a href="/talent">Talent</a>
-            }
-            <span class="sidebar-nav__subheading">Engineering &middot; Chief Engineer</span>
-            <span class="sidebar-nav__subheading">Manufacturing &middot; Chief Fabricator</span>
-            <span class="sidebar-nav__subheading">Operations &middot; Quartermaster</span>
-            @if (Shell.FullCampus && IsAdministrator && !ViewAsUser)
-            {
-                <a href="/operations">Operations</a>
-            }
-            <span class="sidebar-nav__subheading">Finance &middot; Chief Accountant</span>
-            <span class="sidebar-nav__subheading">Insurance &middot; Chief Underwriter</span>
-            <span class="sidebar-nav__subheading">Federation &middot; Envoy</span>
-            <span class="sidebar-nav__subheading">Governance &middot; Council</span>
-
-            @if (Shell.HasModule("world-forge"))
-            {
-                <a href="/world-forge">World Forge</a>
-            }
-
-            @if (Shell.HasModule("parallel-you"))
-            {
-                <a href="/parallel-you">Parallel You</a>
-            }
-        </div>
-
-        <div class="sidebar-nav__section">
-            <span class="sidebar-nav__heading">Campus</span>
-            @if (Shell.FullCampus)
-            {
-                <a href="/campus/apply">Join Campus</a>
-            }
-            <a href="https://github.com/aetheric-forge" target="_blank" rel="noreferrer">GitHub ↗</a>
-        </div>
-
-        @if (IsAdministrator && !ViewAsUser)
+        @if (CampusArea && Shell.FullCampus)
         {
             <div class="sidebar-nav__section">
-                <span class="sidebar-nav__heading">Administration</span>
-                <a href="/campus/admin/membership">Applications</a>
-                <a href="/campus/admin/issue-reports">Issue Reports</a>
-                <a href="/campus/admin/security">Security</a>
+                <span class="sidebar-nav__heading">Campus</span>
+                <a href="/campus">Campus Home</a>
+                <a href="/campus#institutions">Institution Directory</a>
+                <a href="/campus-workshop">Workshop</a>
+            </div>
+            <div class="sidebar-nav__section">
+                <span class="sidebar-nav__heading">Institutions</span>
+                @foreach (var institution in Shell.CampusInstitutions.Where(entry => entry.Route is not null))
+                {
+                    <a href="@institution.Route">@institution.Name</a>
+                }
+            </div>
+            <div class="sidebar-nav__section">
+                <span class="sidebar-nav__heading">Community</span>
+                <a href="/campus/apply">Join Campus</a>
+                <a href="/">Aetheric Forge Website</a>
+                <a href="https://github.com/aetheric-forge" target="_blank" rel="noreferrer">GitHub ↗</a>
+            </div>
+            @if (IsAdministrator && !ViewAsUser)
+            {
+                <div class="sidebar-nav__section">
+                    <span class="sidebar-nav__heading">Administration</span>
+                    <a href="/talent">Talent</a>
+                    <a href="/operations">Operations</a>
+                    <a href="/campus/admin/membership">Applications</a>
+                    <a href="/campus/admin/issue-reports">Issue Reports</a>
+                    <a href="/campus/admin/security">Security</a>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="sidebar-nav__section">
+                <span class="sidebar-nav__heading">Explore</span>
+                <a href="/">Home</a>
+                <a href="/#mission">Mission</a>
+                <a href="/projects">Projects</a>
+                <a href="/#resources">Resources</a>
+                @if (Shell.FullCampus)
+                {
+                    <a href="/campus">Forge Campus</a>
+                }
+            </div>
+            @if (Shell.PublicInstitutions.Any())
+            {
+                <div class="sidebar-nav__section">
+                    <span class="sidebar-nav__heading">Institutions</span>
+                    @foreach (var institution in Shell.PublicInstitutions)
+                    {
+                        <a href="@institution.Route">@institution.Name</a>
+                    }
+                </div>
+            }
+            <div class="sidebar-nav__section">
+                <span class="sidebar-nav__heading">Community</span>
+                <a href="https://github.com/aetheric-forge" target="_blank" rel="noreferrer">GitHub ↗</a>
             </div>
         }
     </div>
 </nav>
 
 @code {
+    [Parameter]
+    public bool CampusArea { get; set; }
+
     [Parameter]
     public bool IsAdministrator { get; set; }
 
