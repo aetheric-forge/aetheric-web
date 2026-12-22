@@ -1,7 +1,7 @@
 # Git-backed institution modules
 
 The web shell hosts independently built, pinned modules. It reads their definitions and
-bindings through `PublicGitHubSource`, checks revision and document/binary hashes, and
+bindings from the CI-built bundle, checks revision and document/binary hashes, and
 uses `InstitutionPluginLoader` to discover the package's factory and web adapter.
 
 | Module | Repository | Composition | Web routes |
@@ -26,8 +26,12 @@ docker build -t aethericforge-web:modules-review .
 ```
 
 All bundles (including World Forge) are required when building the image. For local module work, use `python3 scripts/build-institution-modules.py --module world-forge` to rebuild only that bundle. Only selected modules load at runtime.
-A revision change requires a new bundle and image. Selected modules require outbound
-HTTPS access to public GitHub at startup; there is no SDK or repository build in the pod.
+A revision change requires a new bundle and image. Build modules before compiling or publishing the shell. Each module.json inventory is
+embedded into the shell at compile time. Startup compares the on-disk inventory with
+the embedded copy for the expected slot, verifies the complete file inventory and checks
+both YAML digests before loading the plugin. A missing or altered inventory fails closed.
+This keeps the reviewed Git revision authoritative without spending three anonymous
+GitHub API calls per module on every restart. Operations still uses GitHub to provision.
 The shell rejects a bundle assigned to the wrong configured module slot.
 
 ## Ownership and services
