@@ -23,7 +23,13 @@ MongoBsonSetup.EnsureGuidRepresentationRegistered();
 
 var builder = WebApplication.CreateBuilder(args);
 ProvisionedParallelYouConfiguration.Apply(builder.Configuration);
-var consumerRevisions = ProvisionedWebModuleConfiguration.Apply(builder.Configuration);
+var consumerRevisions = ProvisionedWebModuleConfiguration.Apply(builder.Configuration).ToDictionary();
+var activation = WorldForgeActivation.Create(builder.Configuration);
+if (activation != null)
+{
+    await activation.ApplyAsync(builder.Configuration);
+    foreach (var pair in activation.Watched) consumerRevisions.Add(pair.Key, pair.Value);
+}
 if (consumerRevisions.Count > 0)
     builder.Services.AddHostedService(sp => new ConsumerConfigurationReloadService(
         sp.GetRequiredService<IHostApplicationLifetime>(), consumerRevisions,
@@ -45,16 +51,28 @@ foreach (var spec in specs)
     if ((publicOnly || spec.Id == "world-forge") && !builder.Configuration.GetValue<bool>(spec.Section + ":Enabled")) continue;
     if (publicOnly && spec.Id == "decisions")
         throw new InvalidOperationException("Decisions must be mounted under an existing owning institution. Enable full campus hosting to supply its Library and Workbench.");
-    using var gitHttp = PublicGitHubSource.CreateHttpClient();
-    var bundle = builder.Configuration[spec.Section + ":Module:BundlePath"]
-        ?? Path.Combine(builder.Environment.ContentRootPath, "modules", spec.Id, "module.json");
-    var module = await GitInstitutionWebModule.LoadAsync(bundle, new PublicGitHubSource(gitHttp));
-    if (module.Source.Id != spec.Id || module.Source.ConfigurationSection != spec.Section)
-        throw new InvalidDataException("The module bundle does not match its configured shell slot.");
-    module.ConfigureServices(builder.Services, builder.Configuration, sp => publicOnly ? null
-        : spec.Id == "decisions" ? sp.GetRequiredService<ICampus>().Resolve<IAdministrationFaculty>()
-        : sp.GetRequiredService<ICampus>());
-    modules.Add(module);
+    var managed = activation != null && spec.Id == "world-forge";
+    var originalCount = builder.Services.Count;
+    try
+    {
+        using var gitHttp = PublicGitHubSource.CreateHttpClient();
+        var bundle = builder.Configuration[spec.Section + ":Module:BundlePath"]
+            ?? Path.Combine(builder.Environment.ContentRootPath, "modules", spec.Id, "module.json");
+        var module = await GitInstitutionWebModule.LoadAsync(bundle, new PublicGitHubSource(gitHttp));
+        if (managed && (module.Source.Revision != activation!.Revision || module.Source.Repository != WorldForgeActivation.Repository))
+            throw new InvalidDataException();
+        if (module.Source.Id != spec.Id || module.Source.ConfigurationSection != spec.Section)
+            throw new InvalidDataException("The module bundle does not match its configured shell slot.");
+        module.ConfigureServices(builder.Services, builder.Configuration, sp => publicOnly ? null
+            : spec.Id == "decisions" ? sp.GetRequiredService<ICampus>().Resolve<IAdministrationFaculty>()
+            : sp.GetRequiredService<ICampus>());
+        modules.Add(module);
+    }
+    catch (Exception) when (managed)
+    {
+        while (builder.Services.Count > originalCount) builder.Services.RemoveAt(builder.Services.Count - 1);
+        activation!.Fail(builder.Configuration);
+    }
 }
 var enabledModuleIds = modules.Select(module => module.Source.Id).ToHashSet(StringComparer.Ordinal);
 var authenticationEnabled = !publicOnly || publicSignIn || modules.Count != 0;
@@ -190,4 +208,7 @@ if (authenticationEnabled)
 var components = app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 foreach (var module in modules) components.AddAdditionalAssemblies(module.WebAssembly);
 
+if (activation != null)
+    app.Lifetime.ApplicationStarted.Register(() =>
+        _ = activation.ReportAsync(app.Lifetime, enabledModuleIds.Contains("world-forge"), app.Logger));
 app.Run();
