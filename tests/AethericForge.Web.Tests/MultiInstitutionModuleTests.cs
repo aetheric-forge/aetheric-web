@@ -79,6 +79,9 @@ public sealed class MultiInstitutionModuleTests
     [Theory]
     [InlineData("library", "/library")]
     [InlineData("library", "/library/articles/new")]
+    [InlineData("world-forge", "/world-forge")]
+    [InlineData("world-forge", "/world-forge/worlds/new")]
+    [InlineData("world-forge", "/world-forge/worlds/{Id}")]
     [InlineData("decisions", "/decisions")]
     [InlineData("decisions", "/decisions/drafts/new")]
     [InlineData("decisions", "/decisions/administration")]
@@ -90,6 +93,29 @@ public sealed class MultiInstitutionModuleTests
         Assert.NotEmpty(page.GetCustomAttributes<AuthorizeAttribute>(true));
         Assert.NotNull(page.GetCustomAttribute<LayoutAttribute>());
         Assert.DoesNotContain(module.WebAssembly.GetTypes(), type => type.GetCustomAttributes<RouteAttribute>().Any(route => route.Template == "/"));
+    }
+
+    [Fact]
+    public async Task World_Forge_loads_and_mounts_under_its_own_contract()
+    {
+        var module = await Load("world-forge");
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
+        {
+            ["WorldForge:MongoDb:Host"] = "unused.example",
+            ["WorldForge:MongoDb:DatabaseName"] = "forge-worlds",
+            ["WorldForge:MongoDb:Username"] = "world-forge",
+            ["WorldForge:MongoDb:Password"] = "test-password"
+        }).Build();
+        var services = new ServiceCollection().AddLogging();
+        ICampus? campus = null;
+        module.ConfigureServices(services, configuration, _ => campus);
+        using var provider = services.BuildServiceProvider();
+        var template = InstitutionTemplateBuilder.Create().WithDescriptor("Campus", new Version(1,0,0), "Test").Build();
+        campus = new Campus(new CampusContext(template, provider));
+        module.Register(campus, provider);
+        Assert.Same(campus, module.Resolve(campus).Context.Parent);
+        Assert.Equal("World Forge", module.Resolve(campus).Context.Template.Descriptor.Name);
+        Assert.Same(module, provider.GetRequiredKeyedService<GitInstitutionWebModule>("world-forge"));
     }
 
     [Fact]

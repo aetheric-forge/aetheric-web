@@ -37,10 +37,12 @@ var publicOnly = builder.Configuration.GetValue("PublicSite:Enabled", true);
 var publicSignIn = publicOnly && builder.Configuration.GetValue<bool>("PublicSite:SignInEnabled");
 var modules = new List<GitInstitutionWebModule>();
 var specs = new[] { (Id: "parallel-you", Section: "ParallelYou"), (Id: "library", Section: "Library"),
-    (Id: "archive", Section: "Archive"), (Id: "decisions", Section: "Decisions") };
+    (Id: "archive", Section: "Archive"), (Id: "decisions", Section: "Decisions"),
+    (Id: "world-forge", Section: "WorldForge") };
 foreach (var spec in specs)
 {
-    if (publicOnly && !builder.Configuration.GetValue<bool>(spec.Section + ":Enabled")) continue;
+    // New institutions remain opt-in until their scoped deployment configuration is ready.
+    if ((publicOnly || spec.Id == "world-forge") && !builder.Configuration.GetValue<bool>(spec.Section + ":Enabled")) continue;
     if (publicOnly && spec.Id == "decisions")
         throw new InvalidOperationException("Decisions must be mounted under an existing owning institution. Enable full campus hosting to supply its Library and Workbench.");
     using var gitHttp = PublicGitHubSource.CreateHttpClient();
