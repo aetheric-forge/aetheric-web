@@ -14,7 +14,7 @@ public sealed record ShellNavigation(bool FullCampus, IReadOnlySet<string> Enabl
         new("library", "Library", "Develop and share authoritative knowledge.", "/library"),
         new("archive", "Archive", "Preserve and retrieve durable records and artifacts.", null),
         new("decisions", "Decisions", "Develop proposals and record institutional decisions.", "/decisions"),
-        new("external-relations", "External Relations", "Federation · Discover external Subjects, review evidence and plan outreach.",
+        new("external-relations", "External Relations", "Federation · Discover external Subjects, plan outreach and record engagements.",
             "/external-relations", AdministratorOnly: true),
         new("world-forge", "World Forge", "Create and steward worlds together.", "/world-forge"),
         new("parallel-you", "Parallel You", "Personal reflection, planning and development.", "/parallel-you", true)
