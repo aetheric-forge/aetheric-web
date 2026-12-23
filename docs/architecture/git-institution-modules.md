@@ -9,6 +9,7 @@ uses `InstitutionPluginLoader` to discover the package's factory and web adapter
 | Parallel You | `aetheric-forge/parallel-you` | Institution | `/parallel-you/*` |
 | Library | `aetheric-forge/library` | Institution | `/library`, `/library/articles/*` |
 | Archive | `aetheric-forge/archive` | Backend institution | None |
+| External Relations | `aetheric-forge/external-relations` | Organization under Federation | `/external-relations/*` |
 | World Forge | `aetheric-forge/world-forge` | Institution | `/world-forge/*` |
 | Decisions | `aetheric-forge/adr-campus` | Organization under the Administration faculty | `/decisions/*` |
 
@@ -147,3 +148,25 @@ limited to the administrator view. Public-only hosts do not serve Campus pages.
 The shell keeps explicit presentation metadata until the institution module
 contract can supply its own navigation descriptors. Adding a new workspace
 requires declaring its route and intended public visibility in that catalogue.
+
+## External Relations
+
+Build the pinned checkout with the standard module build or select
+`python3 scripts/build-institution-modules.py --module external-relations`.
+Use a full Campus host with the Registry and the normal Campus dependencies.
+The Organization resolves through Federation under the Envoy, with the
+ExternalRelations.Administrator policy mapped to authenticated Forge administrators.
+
+Managed activation reads external-relations.json from the desired directory.
+Mount only this deployment's consumer directory read-only at
+`Activation:ExternalRelationsDirectory`. Supply the trusted Federation catalog ID
+as `ExternalRelations:ExpectedOwnerDeploymentId`. The scoped artifact must match
+the approved request, environment, deployment, owner, database and account.
+The host checks MongoDB access and verifies the bundle against the embedded
+inventory and requested revision. A failure leaves this workspace unavailable
+and reports Failed to Admin independently of World Forge.
+
+After a successful restart, the Campus Directory and Campus sidebar expose
+External Relations to administrators outside View as user. Disabling removes
+the routes and both links on restart and retains the database. No public
+navigation entry is created. See the Admin activation guide for volume setup.

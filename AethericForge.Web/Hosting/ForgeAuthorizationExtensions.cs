@@ -17,10 +17,14 @@ public static class ForgeAuthorizationExtensions
             ? configuration.GetSection("Membership:DevelopmentAdministratorSubjects").Get<string[]>() ?? []
             : [];
 
-        services.AddAuthorizationBuilder()
-            .AddPolicy(AdministratorPolicy, policy => policy.RequireAssertion(context =>
+        bool Administrator(AuthorizationHandlerContext context) =>
                 HasAdministratorGroup(context.User) ||
-                IsDevelopmentAdministrator(context.User, developmentAdministrators)));
+                IsDevelopmentAdministrator(context.User, developmentAdministrators);
+
+        services.AddAuthorizationBuilder()
+            .AddPolicy(AdministratorPolicy, policy => policy.RequireAssertion(Administrator))
+            .AddPolicy("ExternalRelations.Administrator", policy =>
+                policy.RequireAuthenticatedUser().RequireAssertion(Administrator));
 
         return services;
     }

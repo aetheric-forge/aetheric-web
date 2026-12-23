@@ -24,7 +24,7 @@
             </div>
             <div class="sidebar-nav__section">
                 <span class="sidebar-nav__heading">Institutions</span>
-                @foreach (var institution in Shell.CampusInstitutions.Where(entry => entry.Route is not null))
+                @foreach (var institution in Shell.Workspaces(IsAdministrator, ViewAsUser))
                 {
                     <a href="@institution.Route">@institution.Name</a>
                 }

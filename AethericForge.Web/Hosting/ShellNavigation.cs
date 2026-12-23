@@ -2,7 +2,7 @@ namespace AethericForge.Web.Hosting;
 
 /// <summary>A Campus directory entry. Backend institutions have no workspace route.</summary>
 public sealed record InstitutionNavigation(string Id, string Name, string Description, string? Route,
-    bool PublicFacing = false);
+    bool PublicFacing = false, bool AdministratorOnly = false);
 
 /// <summary>What the shell actually hosts, so navigation never links to a disabled route.</summary>
 public sealed record ShellNavigation(bool FullCampus, IReadOnlySet<string> EnabledModules)
@@ -14,6 +14,8 @@ public sealed record ShellNavigation(bool FullCampus, IReadOnlySet<string> Enabl
         new("library", "Library", "Develop and share authoritative knowledge.", "/library"),
         new("archive", "Archive", "Preserve and retrieve durable records and artifacts.", null),
         new("decisions", "Decisions", "Develop proposals and record institutional decisions.", "/decisions"),
+        new("external-relations", "External Relations", "Federation · Discover external Subjects and review sourced observations.",
+            "/external-relations", AdministratorOnly: true),
         new("world-forge", "World Forge", "Create and steward worlds together.", "/world-forge"),
         new("parallel-you", "Parallel You", "Personal reflection, planning and development.", "/parallel-you", true)
     ];
@@ -34,9 +36,12 @@ public sealed record ShellNavigation(bool FullCampus, IReadOnlySet<string> Enabl
         ? ModuleDirectory.Where(entry => HasModule(entry.Id)).Concat(CampusFacilities)
         : [];
 
+    public IEnumerable<InstitutionNavigation> Workspaces(bool administrator, bool viewAsUser) =>
+        CampusInstitutions.Where(entry => entry.Route != null && (!entry.AdministratorOnly || administrator && !viewAsUser));
+
     public bool IsCampusPath(string path)
     {
         var firstSegment = path.Split('?', '#')[0].TrimStart('/').Split('/')[0].ToLowerInvariant();
-        return FullCampus && firstSegment is "campus" or "campus-workshop" or "talent" or "operations";
+        return FullCampus && firstSegment is "campus" or "campus-workshop" or "talent" or "operations" or "external-relations";
     }
 }
