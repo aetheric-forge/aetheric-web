@@ -42,12 +42,15 @@ public class ExternalRelationsTests
     {
         var module = await GitInstitutionWebModule.LoadBundledAsync(Manifest, "external-relations");
         var routes = await Routes(module);
-        Assert.Equal(new Version(0, 2, 0, 0), module.WebAssembly.GetName().Version);
+        Assert.Equal(new Version(0, 3, 0, 0), module.WebAssembly.GetName().Version);
         Assert.NotNull(module.WebAssembly.GetType("ExternalRelations.Planning"));
         Assert.Contains("/external-relations", routes);
         Assert.Contains("/external-relations/{Id}", routes);
-        var page = module.WebAssembly.GetTypes().Single(t => t.GetCustomAttributes<RouteAttribute>().Any());
-        Assert.Equal("ExternalRelations.Administrator", page.GetCustomAttribute<AuthorizeAttribute>()!.Policy);
+        Assert.Contains("/external-relations/engagements", routes);
+        Assert.Contains("/external-relations/engagements/{Id}", routes);
+        Assert.Contains("/external-relations/engagements/new/{Subject}/{PlanKey}", routes);
+        var pages = module.WebAssembly.GetTypes().Where(t => t.GetCustomAttributes<RouteAttribute>().Any());
+        Assert.All(pages, page => Assert.Equal("ExternalRelations.Administrator", page.GetCustomAttribute<AuthorizeAttribute>()!.Policy));
         var resource = module.Definition.Bindings.Resources["discovery"];
         Assert.Equal("mongodb", resource.Provider);
         Assert.Equal("owned", module.Definition.Requirements.Resources.Single().Ownership);
