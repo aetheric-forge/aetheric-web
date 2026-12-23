@@ -42,6 +42,8 @@ public class ExternalRelationsTests
     {
         var module = await GitInstitutionWebModule.LoadBundledAsync(Manifest, "external-relations");
         var routes = await Routes(module);
+        Assert.Equal(new Version(0, 2, 0, 0), module.WebAssembly.GetName().Version);
+        Assert.NotNull(module.WebAssembly.GetType("ExternalRelations.Planning"));
         Assert.Contains("/external-relations", routes);
         Assert.Contains("/external-relations/{Id}", routes);
         var page = module.WebAssembly.GetTypes().Single(t => t.GetCustomAttributes<RouteAttribute>().Any());

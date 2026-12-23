@@ -88,7 +88,7 @@
     {
       "Id": "external-relations",
       "Repository": "https://github.com/aetheric-forge/external-relations",
-      "Revision": "90ed4a13caef40655d9b2dca0892ed2644ab9642",
+      "Revision": "44f489df8aeb2d3978d9e96817ddd9cc93997350",
       "SourcePath": "institutions/external-relations",
       "ConfigurationSection": "ExternalRelations",
       "Project": "Web/ExternalRelations.csproj",
