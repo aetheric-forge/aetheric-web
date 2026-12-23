@@ -84,6 +84,18 @@
       "Stylesheets": [
         "_content/WorldForge.Web/world-forge.css"
       ]
+    },
+    {
+      "Id": "external-relations",
+      "Repository": "https://github.com/aetheric-forge/external-relations",
+      "Revision": "90ed4a13caef40655d9b2dca0892ed2644ab9642",
+      "SourcePath": "institutions/external-relations",
+      "ConfigurationSection": "ExternalRelations",
+      "Project": "Web/ExternalRelations.csproj",
+      "Assembly": "ExternalRelations.dll",
+      "DefinitionPath": "institution/discovery.yaml",
+      "BindingsPath": "institution/external-relations.bindings.yaml",
+      "Stylesheets": []
     }
   ]
 }

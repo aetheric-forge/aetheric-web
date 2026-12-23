@@ -319,9 +319,10 @@ public static class ForgeCampusExtensions
             campus.RegisterFaculty<IInsuranceFaculty>(
                 campusTemplate, serviceProvider, "Insurance", "Chief Underwriter",
                 static (context, dean) => new InsuranceFaculty(context, dean));
-            campus.RegisterFaculty<IFederationFaculty>(
+            var federation = campus.RegisterFaculty<IFederationFaculty>(
                 campusTemplate, serviceProvider, "Federation", "Envoy",
                 static (context, dean) => new FederationFaculty(context, dean));
+            serviceProvider.GetKeyedService<GitInstitutionWebModule>("external-relations")?.Register(federation, serviceProvider);
             RegisterGovernanceBoard<IGovernanceBoard>(
                 campus, campusTemplate, serviceProvider, "Governance",
                 static (context, council) => new GovernanceBoard(context, council));
@@ -440,6 +441,8 @@ public static class ForgeCampusExtensions
         institutions = faculty switch
         {
             IAdministrationFaculty => new[] { faculty.ResolveOrganization<IOrganization>("decisions").Context.Template.Descriptor.Name },
+            IFederationFaculty when faculty.TryResolveOrganization<IOrganization>("external-relations", out var office)
+                => new[] { office.Context.Template.Descriptor.Name },
             IDesignFaculty => new[] { faculty.Resolve<ITalent>().Context.Template.Descriptor.Name },
             _ => []
         }

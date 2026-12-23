@@ -54,7 +54,9 @@
 
         <CascadingValue Value="_viewAsUser" Name="ViewAsUser">
             <main id="main-content">
-                @Body
+                <CascadingValue Value="_isAdministrator" Name="CampusAdministrator">
+                    @Body
+                </CascadingValue>
             </main>
         </CascadingValue>
     </div>

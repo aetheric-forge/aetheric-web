@@ -23,3 +23,6 @@
 [submodule "institutions/world-forge"]
 	path = institutions/world-forge
 	url = https://github.com/aetheric-forge/world-forge.git
+[submodule "institutions/external-relations"]
+	path = institutions/external-relations
+	url = https://github.com/aetheric-forge/external-relations.git

@@ -20,6 +20,17 @@ public class NavMenuTests
               [nameof(NavMenu.ViewAsUser)] = viewAsUser }))).ToHtmlString());
     }
 
+    [Fact]
+    public async Task External_relations_requires_Campus_administrator_view_and_loaded_module()
+    {
+        var shell = new ShellNavigation(true, new HashSet<string> { "external-relations" });
+        Assert.Contains("/external-relations", await Render(shell, true, true));
+        Assert.DoesNotContain("/external-relations", await Render(shell, false, true));
+        Assert.DoesNotContain("/external-relations", await Render(shell, true, false));
+        Assert.DoesNotContain("/external-relations", await Render(shell, true, true, true));
+        Assert.DoesNotContain("/external-relations", await Render(new ShellNavigation(true, new HashSet<string>()), true, true));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

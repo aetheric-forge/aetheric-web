@@ -20,7 +20,7 @@
         <section id="institutions" class="campus-directory" aria-labelledby="directory-heading">
             <h2 id="directory-heading">Institutions</h2>
             <div class="campus-grid">
-                @foreach (var institution in Shell.CampusInstitutions.Where(entry => entry.Route is not null))
+                @foreach (var institution in Shell.Workspaces(IsAdministrator, ViewAsUser))
                 {
                     <a class="campus-card campus-card--link" href="@institution.Route">
                         <h3>@institution.Name</h3>
@@ -42,4 +42,9 @@
             </div>
         </section>
     </div>
+}
+
+@code {
+    [CascadingParameter(Name = "CampusAdministrator")] public bool IsAdministrator { get; set; }
+    [CascadingParameter(Name = "ViewAsUser")] public bool ViewAsUser { get; set; }
 }

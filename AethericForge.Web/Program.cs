@@ -23,8 +23,8 @@ MongoBsonSetup.EnsureGuidRepresentationRegistered();
 var builder = WebApplication.CreateBuilder(args);
 ProvisionedParallelYouConfiguration.Apply(builder.Configuration);
 var consumerRevisions = ProvisionedWebModuleConfiguration.Apply(builder.Configuration).ToDictionary();
-var activation = WorldForgeActivation.Create(builder.Configuration);
-if (activation != null)
+var activations = ModuleActivation.Create(builder.Configuration);
+foreach (var activation in activations.Values)
 {
     await activation.ApplyAsync(builder.Configuration);
     foreach (var pair in activation.Watched) consumerRevisions.Add(pair.Key, pair.Value);
@@ -43,25 +43,36 @@ var publicSignIn = publicOnly && builder.Configuration.GetValue<bool>("PublicSit
 var modules = new List<GitInstitutionWebModule>();
 var specs = new[] { (Id: "parallel-you", Section: "ParallelYou"), (Id: "library", Section: "Library"),
     (Id: "archive", Section: "Archive"), (Id: "decisions", Section: "Decisions"),
-    (Id: "world-forge", Section: "WorldForge") };
+    (Id: "world-forge", Section: "WorldForge"), (Id: "external-relations", Section: "ExternalRelations") };
 foreach (var spec in specs)
 {
     // New institutions remain opt-in until their scoped deployment configuration is ready.
-    if ((publicOnly || spec.Id == "world-forge") && !builder.Configuration.GetValue<bool>(spec.Section + ":Enabled")) continue;
+    if ((publicOnly || spec.Id is "world-forge" or "external-relations") && !builder.Configuration.GetValue<bool>(spec.Section + ":Enabled")) continue;
     if (publicOnly && spec.Id == "decisions")
         throw new InvalidOperationException("Decisions must be mounted under an existing owning institution. Enable full campus hosting to supply its Library and Workbench.");
-    var managed = activation != null && spec.Id == "world-forge";
+    var managed = activations.TryGetValue(spec.Id, out var activation);
     var originalCount = builder.Services.Count;
     try
     {
         var bundle = builder.Configuration[spec.Section + ":Module:BundlePath"]
             ?? Path.Combine(builder.Environment.ContentRootPath, "modules", spec.Id, "module.json");
         var module = await GitInstitutionWebModule.LoadBundledAsync(bundle, spec.Id);
-        if (managed && (module.Source.Revision != activation!.Revision || module.Source.Repository != WorldForgeActivation.Repository))
+        if (managed && (module.Source.Revision != activation!.Revision || module.Source.Repository != activation.Repository
+            || module.Definition.Requirements.Version != activation.InstitutionVersion))
             throw new InvalidDataException();
         if (module.Source.Id != spec.Id || module.Source.ConfigurationSection != spec.Section)
             throw new InvalidDataException("The module bundle does not match its configured shell slot.");
+        if (spec.Id == "external-relations")
+        {
+            var deployment = Aetheric.Provisioning.Engine.InstitutionDeploymentAttempt.Identity(
+                module.Source.Repository, spec.Id, module.Definition.Bindings.Environment);
+            if (publicOnly || builder.Configuration["ExternalRelations:DeploymentId"] != deployment)
+                throw new InvalidDataException("External Relations requires a full Campus and matching deployment.");
+            builder.Configuration["ExternalRelations:ExpectedDatabase"] =
+                module.Definition.Bindings.Resources["discovery"].Settings["database"];
+        }
         module.ConfigureServices(builder.Services, builder.Configuration, sp => publicOnly ? null
+            : spec.Id == "external-relations" ? sp.GetRequiredService<ICampus>().Resolve<IFederationFaculty>()
             : spec.Id == "decisions" ? sp.GetRequiredService<ICampus>().Resolve<IAdministrationFaculty>()
             : sp.GetRequiredService<ICampus>());
         modules.Add(module);
@@ -206,7 +217,7 @@ if (authenticationEnabled)
 var components = app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 foreach (var module in modules) components.AddAdditionalAssemblies(module.WebAssembly);
 
-if (activation != null)
+foreach (var activation in activations.Values)
     app.Lifetime.ApplicationStarted.Register(() =>
-        _ = activation.ReportAsync(app.Lifetime, enabledModuleIds.Contains("world-forge"), app.Logger));
+        _ = activation.ReportAsync(app.Lifetime, enabledModuleIds.Contains(activation.Id), app.Logger));
 app.Run();
