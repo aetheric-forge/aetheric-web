@@ -64,7 +64,7 @@ public class NavMenuTests
     public async Task Campus_navigation_links_to_active_workspaces_and_not_backend_routes()
     {
         var html = await Render(new ShellNavigation(true, new HashSet<string> { "library", "archive", "decisions", "world-forge" }), campusArea: true, administrator: true);
-        foreach (var path in new[] { "/campus", "/library", "/decisions", "/world-forge", "/talent", "/operations", "/campus/apply", "/campus-workshop", "/campus/admin/membership" })
+        foreach (var path in new[] { "/campus", "/library", "/decisions", "/world-forge", "/talent", "/operations", "/campus/apply", "/campus-workshop", "/campus/admin/membership", "/campus/admin/principals" })
             Assert.Contains($"href=\"{path}\"", html);
         Assert.DoesNotContain("href=\"/archive\"", html);
         Assert.DoesNotContain("href=\"/parallel-you\"", html);
@@ -80,6 +80,7 @@ public class NavMenuTests
         Assert.DoesNotContain("href=\"/talent\"", html);
         Assert.DoesNotContain("href=\"/operations\"", html);
         Assert.DoesNotContain("href=\"/campus/admin/membership\"", html);
+        Assert.DoesNotContain("href=\"/campus/admin/principals\"", html);
     }
 
     [Theory]

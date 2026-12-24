@@ -1,5 +1,6 @@
 # aetheric-web
 [Campus Human Principal onboarding and administrator review](docs/HUMAN-ONBOARDING.md).
+[Vulcan administrator review activation](docs/VULCAN-PRINCIPAL-REVIEW.md).
 
 Service configuration and credential migration: [hierarchical service configuration](docs/architecture/service-configuration.md).
 

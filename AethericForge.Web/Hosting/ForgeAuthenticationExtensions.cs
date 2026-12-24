@@ -72,6 +72,7 @@ public static class ForgeAuthenticationExtensions
             services.AddScoped<ICurrentIdentityAccessor, CurrentIdentityAccessor>();
             services.AddScoped<ICurrentPersonAccessor, CurrentPersonAccessor>();
             services.AddScoped<AethericForge.Web.Services.HumanOnboarding>();
+            services.AddScoped<AethericForge.Web.Services.PrincipalReview>();
         }
 
         return services;

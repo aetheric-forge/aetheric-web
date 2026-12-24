@@ -10,16 +10,15 @@ namespace AethericForge.Web.Services;
 public enum OnboardingAction { Register, RequestAdmission }
 
 public sealed record InstitutionalProfile(Guid PersonId, Principal? Principal, Participant[] Affiliations,
-    OnboardingAction? Available, string? PendingReference, bool ReviewUnavailable = false);
+    OnboardingAction? Available, string? PendingReference, bool ReviewUnavailable = false, bool Declined = false);
 
 public sealed class HumanOnboarding(IConfiguration configuration, ShellNavigation shell)
 {
     public const string Office = "external-relations";
 
-    public async Task<InstitutionalProfile> ResolveAsync(ClaimsPrincipal user,
-        OnboardingAction? submit = null, CancellationToken ct = default)
+    internal static (ExternalIdentity Identity, Guid Person) Session(ClaimsPrincipal user)
     {
-        if (!shell.FullCampus || user.Identities.ToArray() is not [ { IsAuthenticated: true } identity ])
+        if (user.Identities.ToArray() is not [ { IsAuthenticated: true } identity ])
             throw new UnauthorizedAccessException();
 
         string Single(string type) => identity.FindAll(type).ToArray() is [var claim] &&
@@ -29,6 +28,14 @@ public sealed class HumanOnboarding(IConfiguration configuration, ShellNavigatio
         if (Single("forge:identity-scheme") != "OpenIdConnect" ||
             !Guid.TryParse(Single("forge:person-id"), out var person) || person == Guid.Empty)
             throw new UnauthorizedAccessException();
+        return (external, person);
+    }
+
+    public async Task<InstitutionalProfile> ResolveAsync(ClaimsPrincipal user,
+        OnboardingAction? submit = null, CancellationToken ct = default)
+    {
+        if (!shell.FullCampus) throw new UnauthorizedAccessException();
+        var (external, person) = Session(user);
 
         var path = configuration["Campus:Journal"];
         if (path == null || !Path.IsPathFullyQualified(path))
@@ -54,7 +61,7 @@ public sealed class HumanOnboarding(IConfiguration configuration, ShellNavigatio
             return new(person, principal, affiliations, null, null, ReviewUnavailable: true);
         }
 
-        // This inbox contains proposals only. Only Campus Admin can update the register.
+        // This inbox contains proposals only. Only the reviewer or offline Campus Admin can update the register.
         var files = new FileStorage(directory);
         var key = principal == null ? JsonSerializer.Serialize(external) : $"{principal.Id:D}/{Office}";
         var request = files.PathFor(key, ".json");
@@ -67,13 +74,14 @@ public sealed class HumanOnboarding(IConfiguration configuration, ShellNavigatio
                 Change[] changes = principal == null
                     ? [new RegisterPrincipal(id, PrincipalKind.Human), new BindIdentity(id, external)]
                     : [new Admit(id, principal.Id, Office,
-                        string.IsNullOrWhiteSpace(identity.Name) ? $"Human {person:D}" : identity.Name,
+                        string.IsNullOrWhiteSpace(user.Identity!.Name) ? $"Human {person:D}" : user.Identity!.Name,
                         "", null, null)];
                 await FileStorage.WriteAsync(request, JsonSerializer.SerializeToUtf8Bytes(changes, Journal.Format), ct);
             }
         }
 
         return new(person, principal, affiliations, available,
-            File.Exists(request) ? Path.GetFileNameWithoutExtension(request) : null);
+            File.Exists(request) ? Path.GetFileNameWithoutExtension(request) : null,
+            Declined: !File.Exists(request) && File.Exists(request + ".declined"));
     }
 }

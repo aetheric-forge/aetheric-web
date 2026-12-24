@@ -8,7 +8,18 @@ Sign out and back in through Keycloak after upgrading. In the full Campus sideba
 2. Request Human Principal registration. Keep the review reference. Refresh after approval to see the durable Principal ID, kind and state.
 3. With an active Human and the External Relations module enabled, request participation. Refresh after administrator approval to see the Participant ID and status. Existing admissions, including suspended or retired ones, cannot be replaced through this form.
 
-## Host and review
+## Administrator review
+
+Open **Administration → Principal Requests** at `/campus/admin/principals` in administrator mode. The existing administrator policy protects both the page and the decision service. The [Vulcan activation guide](VULCAN-PRINCIPAL-REVIEW.md) enables the isolated reviewer. Without it the queue is read-only. The pilot permits an administrator to review their own request. Enable it only where that delegation is authorized.
+
+1. Match the request reference, exact issuer and Keycloak subject against trusted records. A message identifies a match to your own session. A display name alone cannot establish ownership.
+2. To claim an existing sponsor, select **Bind existing Human** for the verified Principal. Check the ID, Applewood participation and sponsored agent. Only active Humans without any binding appear. Confirm the verification checkbox and choose **Record decision**. This appends only a binding. The existing Participant, sponsor, operator and agent records stay intact. There is no interactive undo.
+3. Choose **Create a new Human** only for someone without an existing Principal. To refuse a proposal choose **Decline request**. The applicant sees a decline until resubmission. Declines do not change the journal.
+4. Reopen **My institutional identity** and check the resulting ID. Request External Relations separately. Review the resulting office request against the authorized Principal and select **Approve participation** if appropriate.
+
+Every approval rechecks the exact proposal, journal revision and allowed change shape under locks. Approved journal entries record the reviewer's issuer and subject. A declined proposal leaves a private receipt beside the inbox file. The latest decline replaces the previous receipt for that reference. Refresh after a conflict or connection failure and verify the journal before retrying. Invalid, stale or partially processed files need offline reconciliation.
+
+## Host and offline review
 
 Use the [runtime participation runbook](../runtime/docs/CAMPUS-PARTICIPATION.md) for the single-host pilot. Configure the full web host with absolute paths.
 
