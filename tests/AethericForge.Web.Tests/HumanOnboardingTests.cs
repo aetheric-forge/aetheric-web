@@ -5,6 +5,9 @@ using AethericForge.Runtime.Institutions.Campus.Participation;
 using AethericForge.Web.Hosting;
 using AethericForge.Web.Services;
 using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace AethericForge.Web.Tests;
@@ -89,4 +92,116 @@ public sealed class HumanOnboardingTests : IDisposable
     }
 
     public void Dispose() => Directory.Delete(root, true);
+
+    private IConfiguration Config => new ConfigurationBuilder().AddInMemoryCollection(
+        new Dictionary<string, string?> { ["Campus:Journal"] = JournalPath, ["Campus:Requests"] = Inbox,
+            ["Campus:ReviewSocket"] = Path.Combine(root, "review.sock") }).Build();
+
+    [Fact]
+    public async Task OnlyAdministratorModeCanReview()
+    {
+        var services = new ServiceCollection().AddLogging().AddAuthorizationCore(options =>
+            options.AddPolicy(ForgeAuthorizationExtensions.AdministratorPolicy, p => p.RequireClaim("admin")));
+        using var provider = services.BuildServiceProvider();
+        var review = new PrincipalReview(Config, new(true, new HashSet<string>()),
+            provider.GetRequiredService<IAuthorizationService>());
+        var context = new DefaultHttpContext { User = User() };
+        var decision = new PrincipalDecision("test", "", 0, ReviewAction.BindHuman, Guid.NewGuid());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => review.ListAsync(context));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => review.SubmitAsync(context, decision));
+        ((ClaimsIdentity)context.User.Identity!).AddClaim(new("admin", "yes"));
+        context.Request.Headers.Cookie = "ViewAsUser=1";
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => review.ListAsync(context));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => review.SubmitAsync(context, decision));
+    }
+
+    [Fact]
+    public async Task BindSponsorWithoutCreatingAnotherHumanAndApproveOffice()
+    {
+        var human = Guid.NewGuid();
+        var sponsor = Guid.NewGuid();
+        var agent = Guid.NewGuid();
+        var athena = Guid.NewGuid();
+        await Administration.ApplyAsync(root, 0, [
+            new RegisterPrincipal(human, PrincipalKind.Human),
+            new Admit(sponsor, human, "applewood", "Sponsor", "", null, null),
+            new RegisterPrincipal(agent, PrincipalKind.Agentic),
+            new BindIdentity(agent, new("issuer", "athena")),
+            new Admit(athena, agent, "applewood", "Athena", "", sponsor, sponsor)], default);
+        var store = new PrincipalRequests(Config);
+        await Service.ResolveAsync(User(), OnboardingAction.Register);
+        var queue = await store.ListAsync(default);
+        var item = Assert.Single(queue.Requests);
+        Assert.Equal("Athena", Assert.Single(Assert.Single(queue.Candidates).SponsoredAgents));
+        var reviewer = new ExternalIdentity("issuer", "human");
+        var bind = new PrincipalDecision(item.Reference, item.Digest, queue.Revision, ReviewAction.BindHuman, human);
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.DecideAsync(bind with { Target = agent }, reviewer, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.DecideAsync(bind with { Digest = "" }, reviewer, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.DecideAsync(bind with { Revision = 0 }, reviewer, default));
+        await store.DecideAsync(bind, reviewer, default);
+        var journal = await Journal.ReadAsync(JournalPath, default);
+        Assert.Equal(6, journal.Entries.Length);
+        Assert.Equal(new BindIdentity(human, reviewer), journal.Entries.Last().Change);
+        var register = ParticipationRegister.Replay(journal.Entries);
+        Assert.Equal(sponsor, register.FindParticipant(athena)!.Sponsor);
+        Assert.Equal(sponsor, register.FindParticipant(athena)!.Operator);
+        Assert.Equal(human, (await Service.ResolveAsync(User())).Principal!.Id);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.DecideAsync(bind, reviewer, default));
+        await Service.ResolveAsync(User(), OnboardingAction.RequestAdmission);
+        queue = await store.ListAsync(default);
+        Assert.Empty(queue.Candidates);
+        item = Assert.Single(queue.Requests);
+        await store.DecideAsync(new(item.Reference, item.Digest, queue.Revision, ReviewAction.AdmitHuman, null), reviewer, default);
+        Assert.Equal(2, (await Service.ResolveAsync(User())).Affiliations.Length);
+    }
+
+    [Fact]
+    public async Task DeclineAllowsNewSubmissionButInvalidatesOldDecision()
+    {
+        await Administration.ApplyAsync(root, 0, [new RegisterPrincipal(Guid.NewGuid(), PrincipalKind.Service)], default);
+        var store = new PrincipalRequests(Config);
+        var reviewer = new ExternalIdentity("issuer", "admin");
+        await Service.ResolveAsync(User(), OnboardingAction.Register);
+        var first = Assert.Single((await store.ListAsync(default)).Requests);
+        var decline = new PrincipalDecision(first.Reference, first.Digest, 1, ReviewAction.Decline, null);
+        await store.DecideAsync(decline, reviewer, default);
+        Assert.True((await Service.ResolveAsync(User())).Declined);
+        Assert.Single((await Journal.ReadAsync(JournalPath, default)).Entries);
+        await Service.ResolveAsync(User(), OnboardingAction.Register);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.DecideAsync(decline, reviewer, default));
+        var second = Assert.Single((await store.ListAsync(default)).Requests);
+        await store.DecideAsync(decline with { Digest = second.Digest, Action = ReviewAction.CreateHuman }, reviewer, default);
+        Assert.Equal(PrincipalKind.Human, (await Service.ResolveAsync(User())).Principal!.Kind);
+    }
+
+    [Fact]
+    public async Task AdministratorCanBindOwnRequestThroughPrivateReviewerSocket()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var human = Guid.NewGuid();
+        await Administration.ApplyAsync(root, 0, [new RegisterPrincipal(human, PrincipalKind.Human)], default);
+        var context = new DefaultHttpContext { User = User() };
+        ((ClaimsIdentity)context.User.Identity!).AddClaim(new("admin", "yes"));
+        await Service.ResolveAsync(context.User, OnboardingAction.Register);
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
+        builder.Configuration.AddConfiguration(Config);
+        var webServices = new ServiceCollection().AddLogging().AddAuthorizationCore(options =>
+            options.AddPolicy(ForgeAuthorizationExtensions.AdministratorPolicy, p => p.RequireClaim("admin")));
+        await using var app = PrincipalReviewer.Build(builder);
+        await app.StartAsync();
+        try
+        {
+            using var web = webServices.BuildServiceProvider();
+            var review = new PrincipalReview(Config, new(true, new HashSet<string>()),
+                web.GetRequiredService<IAuthorizationService>());
+            var queue = await review.ListAsync(context);
+            var request = Assert.Single(queue.Requests);
+            Assert.True(File.Exists(Config["Campus:ReviewSocket"]));
+            await review.SubmitAsync(context, new(request.Reference, request.Digest, queue.Revision,
+                ReviewAction.BindHuman, human));
+            Assert.Empty((await review.ListAsync(context)).Requests);
+            Assert.Equal(human, (await Service.ResolveAsync(context.User)).Principal!.Id);
+        }
+        finally { await app.StopAsync(); }
+    }
 }

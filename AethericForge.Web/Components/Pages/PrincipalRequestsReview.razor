@@ -1,0 +1,151 @@
+@page "/campus/admin/principals"
+@using AethericForge.Web.Hosting
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Policy = ForgeAuthorizationExtensions.AdministratorPolicy)]
+@inject PrincipalReview Review
+@inject IConfiguration Configuration
+@inject ILogger<PrincipalRequestsReview> Logger
+
+<PageTitle>Principal Requests | Forge Campus</PageTitle>
+<AdminOnlyView>
+<main class="container py-5">
+    <p class="text-uppercase">Forge Campus Registry</p>
+    <h1>Principal Requests</h1>
+    @if (error != null)
+    {
+        <p class="alert alert-warning" role="alert">@error</p>
+    }
+    @if (inbox is { } queue)
+    {
+        @if (completed)
+        {
+            <p class="alert alert-success" role="status">Decision recorded. <a href="/campus/identity">Check my institutional identity</a></p>
+        }
+        @if (queue.Invalid > 0)
+        {
+            <p role="alert">@queue.Invalid invalid or stale proposal(s) require offline review.</p>
+        }
+        @if (queue.Requests.Count == 0)
+        {
+            <p>No pending requests.</p>
+        }
+        else if (!ready)
+        {
+            <p class="alert alert-warning">The approval service is unavailable. Contact the deployment administrator.</p>
+        }
+        @foreach (var item in queue.Requests)
+        {
+            <article class="card mb-3"><div class="card-body">
+                @if (item.Identity is { } identity)
+                {
+                    <h2>Human registration</h2>
+                    <p>Issuer <code>@identity.Issuer</code><br />Keycloak subject <code>@identity.Subject</code></p>
+                    @if (identity == HumanOnboarding.Session(Context.User).Identity)
+                    {
+                        <p class="alert alert-info">This request matches your signed-in Keycloak identity.</p>
+                    }
+                }
+                else if (item.Admission is { } admission)
+                {
+                    <h2>Federation · External Relations</h2>
+                    <p>@admission.DisplayName · Human Principal <code>@admission.PrincipalId</code></p>
+                    <p>Admission grants no roles or outreach mandate.</p>
+                }
+                <p>Reference <code>@item.Reference</code></p>
+                <form method="post" @formname="@item.Reference" @onsubmit="() => Decide(item)">
+                    <AntiforgeryToken />
+                    <input type="hidden" name="digest" value="@item.Digest" />
+                    <input type="hidden" name="revision" value="@queue.Revision" />
+                    <fieldset disabled="@(!ready)">
+                        <legend>Choose a decision</legend>
+                        @if (item.Identity != null)
+                        {
+                            @foreach (var candidate in queue.Candidates)
+                            {
+                                <label class="d-block border rounded p-3 mb-2">
+                                    <input type="radio" name="choice" required value="@candidate.Id" />
+                                    <strong>Bind existing Human</strong> <code>@candidate.Id</code>
+                                    @foreach (var member in candidate.Memberships)
+                                    {
+                                        <span class="d-block">@member.DisplayName · @member.Institution · @member.State · Participant @member.Id</span>
+                                    }
+                                    @if (candidate.SponsoredAgents.Length > 0)
+                                    {
+                                        <span class="d-block">Sponsors @string.Join(", ", candidate.SponsoredAgents)</span>
+                                    }
+                                    <span class="d-block">Keep this Principal and all existing sponsorships. The binding cannot be undone here.</span>
+                                </label>
+                            }
+                            <label class="d-block"><input type="radio" name="choice" required value="create" /> Create a new Human only if no existing Principal belongs to this person</label>
+                        }
+                        else
+                        {
+                            <label class="d-block"><input type="radio" name="choice" required value="admit" /> Approve participation</label>
+                        }
+                        <label class="d-block"><input type="radio" name="choice" required value="decline" /> Decline request</label>
+                        <label class="d-block my-3"><input type="checkbox" name="verified" value="yes" required /> I verified the requester, selected record and authority for this decision.</label>
+                        <button class="btn btn-primary">Record decision</button>
+                    </fieldset>
+                </form>
+            </div></article>
+        }
+    }
+</main>
+</AdminOnlyView>
+
+@code {
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    private bool completed;
+    private PrincipalInbox? inbox;
+    private string? error;
+    private bool ready;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        Context.Response.Headers.CacheControl = "private, no-store";
+        error = null;
+        try
+        {
+            inbox = await Review.ListAsync(Context);
+            ready = File.Exists(Configuration["Campus:ReviewSocket"]);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning(ex, "Principal inbox unavailable.");
+            error = "Cannot load requests. Check administrator mode, sign in again or contact the Registry.";
+        }
+    }
+
+    private async Task Decide(PendingPrincipal item)
+    {
+        try
+        {
+            var form = await Context.Request.ReadFormAsync(Context.RequestAborted);
+            if (!ready || form["verified"] != "yes" || form["digest"] != item.Digest ||
+                !int.TryParse(form["revision"], out var revision) || revision != inbox?.Revision)
+                throw new InvalidOperationException();
+            var choice = form["choice"].ToString();
+            Guid? target = Guid.TryParse(choice, out var id) ? id : null;
+            var action = choice switch
+            {
+                "create" => ReviewAction.CreateHuman,
+                "admit" => ReviewAction.AdmitHuman,
+                "decline" => ReviewAction.Decline,
+                _ when target != null => ReviewAction.BindHuman,
+                _ => throw new InvalidOperationException()
+            };
+            await Review.SubmitAsync(Context, new(item.Reference, item.Digest, revision, action, target));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning(ex, "Could not confirm Principal review.");
+            error = "Decision unconfirmed. Refresh and check the latest request, journal and reviewer connection before retrying.";
+            return;
+        }
+        completed = true;
+        inbox = null;
+        await LoadAsync();
+    }
+}

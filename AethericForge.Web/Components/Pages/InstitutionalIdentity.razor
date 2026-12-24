@@ -45,6 +45,10 @@
             <p>No Principal is bound to this sign-in. If you already have a Principal, ask the administrator to bind this identity to it.</p>
         }
 
+        @if (current.Declined)
+        {
+            <p role="status">Your previous request was declined. Contact the Registry before resubmitting.</p>
+        }
         @if (current.ReviewUnavailable)
         {
             <p role="alert">The review inbox is not configured. Contact your Campus administrator.</p>

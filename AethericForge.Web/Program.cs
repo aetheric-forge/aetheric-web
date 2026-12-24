@@ -15,6 +15,12 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using StackExchange.Redis;
 
+if (args is ["--principal-reviewer"])
+{
+    await PrincipalReviewer.Build(WebApplication.CreateSlimBuilder()).RunAsync();
+    return;
+}
+
 // MongoDB.Driver 3.x removed its old implicit Guid-serialization default - without this, any Guid-
 // keyed write throws "GuidSerializer cannot serialize a Guid when GuidRepresentation is Unspecified."
 // Must run before any Mongo store is constructed.
