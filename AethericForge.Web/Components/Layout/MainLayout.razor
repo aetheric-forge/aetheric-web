@@ -8,7 +8,7 @@
 
 <div class="app-shell">
     <aside class="app-sidebar">
-        <NavMenu CampusArea="IsCampusArea" IsAdministrator="_isAdministrator" ViewAsUser="_viewAsUser" />
+        <NavMenu IsAuthenticated="_isAuthenticated" CampusArea="IsCampusArea" IsAdministrator="_isAdministrator" ViewAsUser="_viewAsUser" />
     </aside>
 
     <div class="app-main">
@@ -75,12 +75,14 @@
     private bool IsCampusArea => Shell.IsCampusPath(NavigationManager.ToBaseRelativePath(NavigationManager.Uri));
 
     private bool _isAdministrator;
+    private bool _isAuthenticated;
     private bool _viewAsUser;
     private string _currentPath = "/";
 
     protected override async Task OnInitializedAsync()
     {
         var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _isAuthenticated = authenticationState.User.Identity?.IsAuthenticated == true;
         var result = await AuthorizationService.AuthorizeAsync(
             authenticationState.User,
             ForgeAuthorizationExtensions.AdministratorPolicy);

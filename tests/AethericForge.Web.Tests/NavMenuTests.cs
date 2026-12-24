@@ -10,14 +10,23 @@ namespace AethericForge.Web.Tests;
 
 public class NavMenuTests
 {
-    private static async Task<string> Render(ShellNavigation shell, bool campusArea = false, bool administrator = false, bool viewAsUser = false)
+    private static async Task<string> Render(ShellNavigation shell, bool campusArea = false, bool administrator = false, bool viewAsUser = false, bool authenticated = false)
     {
         using var services = new ServiceCollection().AddSingleton(shell).BuildServiceProvider();
         await using var renderer = new HtmlRenderer(services, NullLoggerFactory.Instance);
         return await renderer.Dispatcher.InvokeAsync(async () =>
             (await renderer.RenderComponentAsync<NavMenu>(ParameterView.FromDictionary(new Dictionary<string, object?>
             { [nameof(NavMenu.CampusArea)] = campusArea, [nameof(NavMenu.IsAdministrator)] = administrator,
-              [nameof(NavMenu.ViewAsUser)] = viewAsUser }))).ToHtmlString());
+              [nameof(NavMenu.IsAuthenticated)] = authenticated, [nameof(NavMenu.ViewAsUser)] = viewAsUser }))).ToHtmlString());
+    }
+
+    [Fact]
+    public async Task Identity_link_requires_authenticated_campus_navigation()
+    {
+        var shell = new ShellNavigation(true, new HashSet<string>());
+        Assert.Contains("/campus/identity", await Render(shell, true, authenticated: true));
+        Assert.DoesNotContain("/campus/identity", await Render(shell, true));
+        Assert.DoesNotContain("/campus/identity", await Render(shell, false, authenticated: true));
     }
 
     [Fact]

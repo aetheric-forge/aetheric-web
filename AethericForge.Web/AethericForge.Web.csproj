@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../runtime/src/Provisioning/Aetheric.Provisioning.Persistence/FileStorage.cs" Link="Services/FileStorage.cs" />
     <ProjectReference Include="../runtime/src/Institutions/AethericForge.Runtime.Institutions.Decisions/AethericForge.Runtime.Institutions.Decisions.csproj" />
     <ProjectReference Include="../runtime/src/Institutions/AethericForge.Runtime.Institutions.Plugins/AethericForge.Runtime.Institutions.Plugins.csproj" />
     <ProjectReference Include="../runtime/src/Provisioning/Aetheric.Provisioning.Definitions/Aetheric.Provisioning.Definitions.csproj" />

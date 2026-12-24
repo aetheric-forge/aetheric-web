@@ -6,6 +6,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.4.5"><PrivateAssets>all</PrivateAssets></PackageReference>
     <ProjectReference Include="../../runtime/src/Providers/AethericForge.Runtime.Providers.Staging.InMemory/AethericForge.Runtime.Providers.Staging.InMemory.csproj" />
     <ProjectReference Include="../../AethericForge.Web/AethericForge.Web.csproj" />
+    <ProjectReference Include="../../runtime/src/Tools/Aetheric.Campus.Admin/Aetheric.Campus.Admin.csproj" />
     <ProjectReference Include="../../tools/Decisions.Activation/Decisions.Activation.csproj" />
     <ProjectReference Include="../../runtime/src/Provisioning/Aetheric.Provisioning.MongoDb/Aetheric.Provisioning.MongoDb.csproj" />
     <ProjectReference Include="../../runtime/src/Provisioning/Aetheric.Provisioning.Definitions/Aetheric.Provisioning.Definitions.csproj" />

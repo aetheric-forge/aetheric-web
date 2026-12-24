@@ -71,6 +71,7 @@ public static class ForgeAuthenticationExtensions
         {
             services.AddScoped<ICurrentIdentityAccessor, CurrentIdentityAccessor>();
             services.AddScoped<ICurrentPersonAccessor, CurrentPersonAccessor>();
+            services.AddScoped<AethericForge.Web.Services.HumanOnboarding>();
         }
 
         return services;
@@ -188,6 +189,15 @@ public static class ForgeAuthenticationExtensions
             return;
         }
 
+        var subjects = identity.FindAll("sub").ToArray();
+        if (subjects.Length != 1 || subjects[0].Value != principalIdentity.SubjectId ||
+            string.IsNullOrWhiteSpace(context.SecurityToken.Issuer))
+        {
+            context.Fail("Keycloak and Registry identities do not match.");
+            return;
+        }
+
+        identity.AddClaim(new Claim("forge:issuer", context.SecurityToken.Issuer));
         var personService = context.HttpContext.RequestServices
             .GetRequiredService<IPersonService>();
         var person = await personService.GetOrCreatePersonAsync(
