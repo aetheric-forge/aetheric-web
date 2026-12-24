@@ -1,0 +1,119 @@
+@page "/campus/identity"
+@using Microsoft.AspNetCore.Authorization
+@using AethericForge.Web.Hosting
+@attribute [Authorize]
+@inject HumanOnboarding Onboarding
+@inject ShellNavigation Shell
+@inject IAuthorizationService Authorization
+@inject ILogger<InstitutionalIdentity> Logger
+
+<PageTitle>My institutional identity | Forge Campus</PageTitle>
+<main class="container py-5">
+    <p class="text-uppercase">Forge Campus Registry</p>
+    <h1>My institutional identity</h1>
+    @if (error != null)
+    {
+        <p class="alert alert-warning" role="alert">@error</p>
+    }
+    else if (profile is { } current)
+    {
+        <p>Person <code>@current.PersonId</code></p>
+        @if (current.Principal is { } principal)
+        {
+            <h2>@principal.Kind Principal · @principal.State</h2>
+            <p><code>@principal.Id</code></p>
+            <h2>Institutional participation</h2>
+            @if (current.Affiliations.Length == 0)
+            {
+                <p>No institutional admissions recorded.</p>
+            }
+            @foreach (var member in current.Affiliations)
+            {
+                <article class="border rounded p-3 mb-3">
+                    <h3>@(member.Institution == HumanOnboarding.Office ? "Federation · External Relations" : member.Institution)</h3>
+                    <p>@member.DisplayName · @member.Classification · @member.State</p>
+                    <p>Participant <code>@member.Id</code></p>
+                </article>
+            }
+            @if (current.Available == null)
+            {
+                <p>Contact a Campus administrator for changes to existing affiliations or lifecycle status.</p>
+            }
+        }
+        else
+        {
+            <p>No Principal is bound to this sign-in. If you already have a Principal, ask the administrator to bind this identity to it.</p>
+        }
+
+        @if (current.ReviewUnavailable)
+        {
+            <p role="alert">The review inbox is not configured. Contact your Campus administrator.</p>
+        }
+        else if (current.PendingReference != null)
+        {
+            <p class="alert alert-info" role="status">
+                @(current.Available == OnboardingAction.Register ? "Human registration" : "External Relations admission")
+                awaits administrator review. Reference <code>@current.PendingReference</code>.
+            </p>
+            <a href="/campus/identity" data-enhance-nav="false">Refresh status</a>
+        }
+        else if (current.Available == OnboardingAction.Register)
+        {
+            <form method="post" @formname="register-human" @onsubmit="Register">
+                <AntiforgeryToken />
+                <button class="btn btn-primary">Request Human Principal registration</button>
+            </form>
+        }
+        else if (current.Available == OnboardingAction.RequestAdmission)
+        {
+            <form method="post" @formname="request-admission" @onsubmit="Admit">
+                <AntiforgeryToken />
+                <button class="btn btn-primary">Request participation in Federation · External Relations</button>
+            </form>
+        }
+
+        @if (Shell.HasModule(HumanOnboarding.Office))
+        {
+            <p class="mt-4">External Relations is an office of Federation. Admission grants no roles or outreach mandate.</p>
+            @if (canOpen)
+            {
+                <a href="/external-relations">Open External Relations as administrator</a>
+            }
+            else
+            {
+                <p>The workspace currently requires administrator access.</p>
+            }
+        }
+    }
+</main>
+
+@code {
+    [CascadingParameter] private HttpContext Context { get; set; } = default!;
+    private InstitutionalProfile? profile;
+    private string? error;
+    private bool canOpen;
+
+    protected override Task OnInitializedAsync() => Load();
+    private Task Register() => Load(OnboardingAction.Register);
+    private Task Admit() => Load(OnboardingAction.RequestAdmission);
+
+    private async Task Load(OnboardingAction? action = null)
+    {
+        Context.Response.Headers.CacheControl = "private, no-store";
+        try
+        {
+            canOpen = (await Authorization.AuthorizeAsync(Context.User, "ExternalRelations.Administrator")).Succeeded
+                && Context.Request.Cookies[ForgeAuthenticationExtensions.ViewAsUserCookieName] != "1";
+            profile = await Onboarding.ResolveAsync(Context.User, action, Context.RequestAborted);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            error = "This request is unavailable for your identity or current status. Sign in again and refresh your profile.";
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogError(ex, "Campus identity lookup or review request failed.");
+            error = "Campus could not confirm your registration or request. Refresh or contact the Registry administrator.";
+        }
+    }
+}

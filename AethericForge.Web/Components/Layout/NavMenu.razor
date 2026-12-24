@@ -19,6 +19,10 @@
             <div class="sidebar-nav__section">
                 <span class="sidebar-nav__heading">Campus</span>
                 <a href="/campus">Campus Home</a>
+                @if (IsAuthenticated)
+                {
+                    <a href="/campus/identity">My institutional identity</a>
+                }
                 <a href="/campus#institutions">Institution Directory</a>
                 <a href="/campus-workshop">Workshop</a>
             </div>
@@ -79,6 +83,9 @@
 </nav>
 
 @code {
+    [Parameter]
+    public bool IsAuthenticated { get; set; }
+
     [Parameter]
     public bool CampusArea { get; set; }
 
