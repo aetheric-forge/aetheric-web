@@ -16,6 +16,19 @@ public sealed class HumanOnboarding(IConfiguration configuration, ShellNavigatio
 {
     public const string Office = "external-relations";
 
+    public const string Forge = "world-forge";
+
+    public async Task<Guid?> ContributorAsync(ClaimsPrincipal user, CancellationToken ct)
+    {
+        if (!shell.FullCampus || !shell.HasModule(Forge)) return null;
+        var (external, _) = Session(user);
+        var path = configuration["Campus:Journal"];
+        if (path == null || !Path.IsPathFullyQualified(path)) return null;
+        var register = ParticipationRegister.Replay((await Journal.ReadAsync(path, ct)).Entries);
+        return register.Resolve(external) is { Kind: PrincipalKind.Human, State: IdentityState.Active } p
+            && register.FindParticipation(p.Id, Forge) is { State: IdentityState.Active } ? p.Id : null;
+    }
+
     internal static (ExternalIdentity Identity, Guid Person) Session(ClaimsPrincipal user)
     {
         if (user.Identities.ToArray() is not [ { IsAuthenticated: true } identity ])
@@ -32,9 +45,9 @@ public sealed class HumanOnboarding(IConfiguration configuration, ShellNavigatio
     }
 
     public async Task<InstitutionalProfile> ResolveAsync(ClaimsPrincipal user,
-        OnboardingAction? submit = null, CancellationToken ct = default)
+        OnboardingAction? submit = null, CancellationToken ct = default, string institution = Office)
     {
-        if (!shell.FullCampus) throw new UnauthorizedAccessException();
+        if (!shell.FullCampus || institution is not (Office or Forge)) throw new UnauthorizedAccessException();
         var (external, person) = Session(user);
 
         var path = configuration["Campus:Journal"];
@@ -47,8 +60,8 @@ public sealed class HumanOnboarding(IConfiguration configuration, ShellNavigatio
         OnboardingAction? available = principal switch
         {
             null => OnboardingAction.Register,
-            { Kind: PrincipalKind.Human, State: IdentityState.Active } when shell.HasModule(Office)
-                && affiliations.All(p => p.Institution != Office) => OnboardingAction.RequestAdmission,
+            { Kind: PrincipalKind.Human, State: IdentityState.Active } when shell.HasModule(institution)
+                && affiliations.All(p => p.Institution != institution) => OnboardingAction.RequestAdmission,
             _ => null
         };
         if (submit != null && submit != available) throw new UnauthorizedAccessException();
@@ -63,7 +76,7 @@ public sealed class HumanOnboarding(IConfiguration configuration, ShellNavigatio
 
         // This inbox contains proposals only. Only the reviewer or offline Campus Admin can update the register.
         var files = new FileStorage(directory);
-        var key = principal == null ? JsonSerializer.Serialize(external) : $"{principal.Id:D}/{Office}";
+        var key = principal == null ? JsonSerializer.Serialize(external) : $"{principal.Id:D}/{institution}";
         var request = files.PathFor(key, ".json");
         if (submit != null)
         {
@@ -73,7 +86,7 @@ public sealed class HumanOnboarding(IConfiguration configuration, ShellNavigatio
                 var id = Guid.NewGuid();
                 Change[] changes = principal == null
                     ? [new RegisterPrincipal(id, PrincipalKind.Human), new BindIdentity(id, external)]
-                    : [new Admit(id, principal.Id, Office,
+                    : [new Admit(id, principal.Id, institution,
                         string.IsNullOrWhiteSpace(user.Identity!.Name) ? $"Human {person:D}" : user.Identity!.Name,
                         "", null, null)];
                 await FileStorage.WriteAsync(request, JsonSerializer.SerializeToUtf8Bytes(changes, Journal.Format), ct);

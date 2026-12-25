@@ -26,6 +26,67 @@ public sealed class HumanOnboardingTests : IDisposable
         [new("forge:issuer", "issuer"), new("sub", subject), new("forge:identity-scheme", "OpenIdConnect"),
          new("forge:person-id", person.ToString()), new(ClaimTypes.Name, "Member")], "Cookies"));
 
+    [Fact]
+    public async Task ForgeRequiresIndependentAdmissionAndConfiguredGroup()
+    {
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
+        builder.Configuration["Campus:Journal"] = JournalPath;
+        builder.Configuration["Campus:Requests"] = Inbox;
+        builder.Services.AddSingleton(new ShellNavigation(true, new HashSet<string> { "external-relations", "world-forge" }));
+        builder.Services.AddScoped<HumanOnboarding>();
+        builder.Services.AddForgeAuthorization(builder.Environment, builder.Configuration);
+        await using var app = builder.Build();
+        using var scope = app.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<HumanOnboarding>();
+        var grant = scope.ServiceProvider.GetRequiredKeyedService<Func<ClaimsPrincipal, string, CancellationToken, Task<Guid?>>>("WorldForge.Contribute");
+        var auth = scope.ServiceProvider.GetRequiredService<IAuthorizationService>();
+        async Task<bool> Can(ClaimsPrincipal u, string action) =>
+            (await auth.AuthorizeAsync(u, "WorldForge." + action)).Succeeded;
+        ClaimsPrincipal Member(string group)
+        {
+            var member = User();
+            ((ClaimsIdentity)member.Identity!).AddClaim(new("groups", group));
+            return member;
+        }
+        var creator = Member("world-creator");
+        var visitor = Member("/world-visitor");
+        Assert.True(await Can(User(), "Read"));
+        builder.Configuration["WorldForge:RequireVisitorGroup"] = "true";
+        Assert.False(await Can(User(), "Read"));
+        Assert.True(await Can(visitor, "Read"));
+        Assert.True(await Can(creator, "Read"));
+        Assert.False(await Can(creator, "Create"));
+        var user = User();
+        var id = Guid.NewGuid();
+        var revision = await Administration.ApplyAsync(root, 0, [
+            new RegisterPrincipal(id, PrincipalKind.Human), new BindIdentity(id, new("issuer", "human")),
+            new Admit(Guid.NewGuid(), id, HumanOnboarding.Office, "Member", "", null, null)], default);
+        var world = Guid.NewGuid().ToString("N");
+        ((ClaimsIdentity)user.Identity!).AddClaim(new("groups", "/world-contributor"));
+        Assert.Null(await grant(user, world, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            service.ResolveAsync(user, OnboardingAction.RequestAdmission, institution: "other"));
+        var pending = await service.ResolveAsync(user, OnboardingAction.RequestAdmission, institution: HumanOnboarding.Forge);
+        var queue = await new PrincipalRequests(builder.Configuration).ListAsync(default);
+        var admission = Assert.Single(queue.Requests).Admission!;
+        Assert.Equal(HumanOnboarding.Forge, admission.Institution);
+        revision = await Review(pending.PendingReference!, revision);
+        Assert.True(await Can(creator, "Create"));
+        Assert.True(await Can(user, "Read"));
+        Assert.False(await Can(user, "Create"));
+        Assert.False(await Can(visitor, "Create"));
+        Assert.Null(await grant(creator, world, default));
+        Assert.Null(await grant(visitor, world, default));
+        Assert.Null(await grant(Member("/other/world-contributor"), world, default));
+        Assert.Null(await grant(User(), world, default));
+        Assert.Equal(id, await grant(user, world, default));
+        Assert.Equal(id, await grant(user, Guid.NewGuid().ToString("N"), default));
+        await Administration.ApplyAsync(root, revision, [new ChangeParticipant(admission.Id,
+            AethericForge.Runtime.Abstractions.Interfaces.Identity.Lifecycle.IdentityState.Suspended)], default);
+        Assert.False(await Can(creator, "Create"));
+        Assert.Null(await grant(user, world, default));
+    }
+
     private async Task<int> Review(string reference, int revision)
     {
         var bytes = await File.ReadAllBytesAsync(Path.Combine(Inbox, reference + ".json"));

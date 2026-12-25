@@ -50,7 +50,7 @@ public sealed class PrincipalRequests(IConfiguration config)
                 when p.Id != Guid.Empty && p.Id == b.PrincipalId && register.FindPrincipal(p.Id) == null
                 && !string.IsNullOrWhiteSpace(b.Identity.Issuer) && !string.IsNullOrWhiteSpace(b.Identity.Subject)
                 && register.Resolve(b.Identity) == null => JsonSerializer.Serialize(b.Identity),
-            [Admit { Institution: HumanOnboarding.Office, Sponsor: null, Operator: null, Description: "" } a]
+            [Admit { Institution: HumanOnboarding.Office or HumanOnboarding.Forge, Sponsor: null, Operator: null, Description: "" } a]
                 when a.Id != Guid.Empty && !string.IsNullOrWhiteSpace(a.DisplayName)
                 && register.FindParticipant(a.Id) == null && register.FindParticipation(a.PrincipalId, a.Institution) == null
                 && register.FindPrincipal(a.PrincipalId) is { Kind: PrincipalKind.Human, State: IdentityState.Active }

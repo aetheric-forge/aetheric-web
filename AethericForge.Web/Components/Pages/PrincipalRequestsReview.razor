@@ -47,7 +47,7 @@
                 }
                 else if (item.Admission is { } admission)
                 {
-                    <h2>Federation · External Relations</h2>
+                    <h2>@(admission.Institution == HumanOnboarding.Forge ? "World Forge" : "Federation · External Relations")</h2>
                     <p>@admission.DisplayName · Human Principal <code>@admission.PrincipalId</code></p>
                     <p>Admission grants no roles or outreach mandate.</p>
                 }
