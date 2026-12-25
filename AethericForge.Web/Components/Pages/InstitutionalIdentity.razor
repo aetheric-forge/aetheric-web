@@ -76,6 +76,28 @@
             </form>
         }
 
+        @if (forge is { Available: OnboardingAction.RequestAdmission } request)
+        {
+            <h2>World Forge</h2>
+            <p>Founding requires world-creator. Editing requires world-contributor. Both require active participation.</p>
+            @if (request.ReviewUnavailable)
+            {
+                <p>Participation requests are currently unavailable.</p>
+            }
+            else if (request.PendingReference != null)
+            {
+                <p>World Forge admission pending · <code>@request.PendingReference</code></p>
+            }
+            else
+            {
+                @if (request.Declined) { <p>The previous request was declined.</p> }
+                <form method="post" @formname="request-world-forge" @onsubmit="AdmitForge">
+                    <AntiforgeryToken />
+                    <button class="btn btn-primary">Request participation in World Forge</button>
+                </form>
+            }
+        }
+
         @if (Shell.HasModule(HumanOnboarding.Office))
         {
             <p class="mt-4">External Relations is an office of Federation. Admission grants no roles or outreach mandate.</p>
@@ -93,7 +115,8 @@
 
 @code {
     [CascadingParameter] private HttpContext Context { get; set; } = default!;
-    private InstitutionalProfile? profile;
+    private InstitutionalProfile? profile, forge;
+    private Task AdmitForge() => Load(null, true);
     private string? error;
     private bool canOpen;
 
@@ -101,13 +124,16 @@
     private Task Register() => Load(OnboardingAction.Register);
     private Task Admit() => Load(OnboardingAction.RequestAdmission);
 
-    private async Task Load(OnboardingAction? action = null)
+    private async Task Load(OnboardingAction? action = null, bool submitForge = false)
     {
         Context.Response.Headers.CacheControl = "private, no-store";
         try
         {
             canOpen = (await Authorization.AuthorizeAsync(Context.User, "ExternalRelations.Administrator")).Succeeded
                 && Context.Request.Cookies[ForgeAuthenticationExtensions.ViewAsUserCookieName] != "1";
+            if (Shell.HasModule(HumanOnboarding.Forge))
+                forge = await Onboarding.ResolveAsync(Context.User, submitForge ? OnboardingAction.RequestAdmission : null,
+                    Context.RequestAborted, HumanOnboarding.Forge);
             profile = await Onboarding.ResolveAsync(Context.User, action, Context.RequestAborted);
         }
         catch (UnauthorizedAccessException)
