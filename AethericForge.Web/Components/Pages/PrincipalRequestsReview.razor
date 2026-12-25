@@ -1,7 +1,9 @@
 @page "/campus/admin/principals"
+@using AethericForge.Runtime.Institutions.Campus.Participation
 @using AethericForge.Web.Hosting
 @using Microsoft.AspNetCore.Authorization
 @attribute [Authorize(Policy = ForgeAuthorizationExtensions.AdministratorPolicy)]
+@inject ShellNavigation Shell
 @inject PrincipalReview Review
 @inject IConfiguration Configuration
 @inject ILogger<PrincipalRequestsReview> Logger
@@ -32,6 +34,75 @@
         else if (!ready)
         {
             <p class="alert alert-warning">The approval service is unavailable. Contact the deployment administrator.</p>
+        }
+        @if (admitted is Guid participant)
+        {
+            <p role="status" class="alert alert-success">Agent admitted. Participant <code>@participant</code></p>
+        }
+        @if (queue.Agents.Length > 0)
+        {
+            <h2>Sponsored agent admission</h2>
+            @if (!agentsReady)
+            {
+                <p>The reviewer is unavailable or does not support sponsored admission.</p>
+            }
+            @foreach (var institution in Shell.CampusInstitutions.Where(i => i.Id is HumanOnboarding.Forge or HumanOnboarding.Office))
+            {
+                var members = queue.Participants.Where(p => p.Institution == institution.Id).ToArray();
+                var sponsors = members.Where(p => p.Classification == PrincipalKind.Human).ToArray();
+                var available = queue.Agents.Where(a => a.Memberships.All(m => m.Institution != institution.Id)).ToArray();
+                <section class="card card-body mb-3">
+                    <h3>@institution.Name</h3>
+                    @foreach (var agent in queue.Agents)
+                    {
+                        @if (agent.Memberships.SingleOrDefault(m => m.Institution == institution.Id) is { } existing)
+                        {
+                            <p>@existing.DisplayName · @agent.Id · @existing.State · Participant @existing.Id</p>
+                        }
+                    }
+                    @if (available.Length > 0 && sponsors.Length == 0)
+                    {
+                        <p>Admit a human sponsor to @institution.Name first.</p>
+                    }
+                    else if (available.Length > 0 && agentsReady)
+                    {
+                        <form method="post" @formname="@($"agent-{institution.Id}")" @onsubmit="() => AdmitAgent(institution.Id)">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="revision" value="@queue.Revision" />
+                            <label class="d-block">Agent principal
+                                <select class="form-select" name="agent" required>
+                                    <option value="">Select an existing agent</option>
+                                    @foreach (var agent in available)
+                                    {
+                                        <option value="@agent.Id">@agent.Id · @string.Join(", ", agent.Memberships.Select(m => $"{m.DisplayName} ({m.Institution})"))</option>
+                                    }
+                                </select>
+                            </label>
+                            <label class="d-block">Display name <input class="form-control" name="displayName" maxlength="120" required /></label>
+                            <label class="d-block">Human sponsor
+                                <select class="form-select" name="sponsor" required>
+                                    <option value="">Select an active sponsor</option>
+                                    @foreach (var member in sponsors)
+                                    {
+                                        <option value="@member.Id">@member.DisplayName · @member.Id</option>
+                                    }
+                                </select>
+                            </label>
+                            <label class="d-block">Operator
+                                <select class="form-select" name="operator">
+                                    <option value="">None</option>
+                                    @foreach (var member in members)
+                                    {
+                                        <option value="@member.Id">@member.DisplayName · @member.Id</option>
+                                    }
+                                </select>
+                            </label>
+                            <label class="d-block my-3"><input type="checkbox" name="verified" value="yes" required /> I verified the agent, sponsorship and authority to admit this agent to @institution.Name. Admission grants no roles.</label>
+                            <button class="btn btn-primary">Admit agent to @institution.Name</button>
+                        </form>
+                    }
+                </section>
+            }
         }
         @foreach (var item in queue.Requests)
         {
@@ -99,6 +170,30 @@
     private PrincipalInbox? inbox;
     private string? error;
     private bool ready;
+    private bool agentsReady;
+    private Guid? admitted;
+
+    private async Task AdmitAgent(string institution)
+    {
+        try
+        {
+            var form = await Context.Request.ReadFormAsync(Context.RequestAborted);
+            if (!agentsReady || form["verified"] != "yes" ||
+                !int.TryParse(form["revision"], out var revision) || revision != inbox?.Revision)
+                throw new InvalidOperationException();
+            var op = form["operator"].ToString();
+            admitted = await Review.AdmitAgentAsync(Context, new(revision, Guid.Parse(form["agent"].ToString()),
+                institution, form["displayName"].ToString(), Guid.Parse(form["sponsor"].ToString()),
+                op.Length == 0 ? null : Guid.Parse(op)));
+            inbox = null;
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogWarning(ex, "Could not confirm agent admission.");
+            error = "Admission unconfirmed. Refresh and check current participation before retrying.";
+        }
+    }
 
     protected override Task OnInitializedAsync() => LoadAsync();
 
@@ -110,6 +205,7 @@
         {
             inbox = await Review.ListAsync(Context);
             ready = File.Exists(Configuration["Campus:ReviewSocket"]);
+            agentsReady = ready && inbox.Agents.Length > 0 && await Review.SupportsAgentsAsync(Context);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

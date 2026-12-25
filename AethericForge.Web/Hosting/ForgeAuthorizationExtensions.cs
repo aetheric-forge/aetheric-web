@@ -1,3 +1,7 @@
+using CampusAuthentication = AethericForge.Runtime.Institutions.Campus.Participation.Authentication;
+using AethericForge.Runtime.Institutions.Campus.Participation;
+using AethericForge.Web.Services;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 
@@ -24,15 +28,16 @@ public static class ForgeAuthorizationExtensions
         static bool Member(ClaimsPrincipal user, string group) =>
             user.HasClaim("groups", group) || user.HasClaim("groups", "/" + group);
 
-        services.AddScoped<IAuthorizationHandler, WorldCreatorHandler>();
+        services.TryAddScoped<ICampusIdentity>(_ => new CampusIdentity(
+            configuration["Campus:Journal"] is { } path && Path.IsPathFullyQualified(path) ? path : null));
+        services.AddScoped<IAuthorizationHandler, WorldParticipationHandler>();
         services.AddKeyedScoped<Func<ClaimsPrincipal, string, CancellationToken, Task<Guid?>>>(
             "WorldForge.Contribute", (provider, _) => async (user, worldId, ct) =>
             {
                 var authorization = provider.GetRequiredService<IAuthorizationService>();
-                if (!(await authorization.AuthorizeAsync(user, worldId, "WorldForge.Contribute")).Succeeded)
-                    return null;
-                return await provider.GetRequiredService<AethericForge.Web.Services.HumanOnboarding>()
-                    .ContributorAsync(user, ct);
+                var operation = new Contribution(worldId, ct);
+                return (await authorization.AuthorizeAsync(user, operation, "WorldForge.Contribute")).Succeeded
+                    ? operation.Actor?.Principal.Id : null;
             });
 
         services.AddAuthorizationBuilder()
@@ -42,10 +47,12 @@ public static class ForgeAuthorizationExtensions
                     || Member(context.User, "world-contributor")))
             .AddPolicy("WorldForge.Create", policy => policy.RequireAuthenticatedUser()
                 .RequireAssertion(context => Member(context.User, "world-creator"))
-                .AddRequirements(new WorldCreatorRequirement()))
+                .AddRequirements(new WorldParticipationRequirement()))
             .AddPolicy("WorldForge.Contribute", policy => policy.RequireAuthenticatedUser()
-                .RequireAssertion(context => context.Resource is string world && Guid.TryParseExact(world, "N", out _)
-                    && Member(context.User, "world-contributor")))
+                .RequireAssertion(context => Guid.TryParseExact(context.Resource is Contribution operation
+                        ? operation.World : context.Resource as string, "N", out _)
+                    && Member(context.User, "world-contributor"))
+                .AddRequirements(new WorldParticipationRequirement()))
             .AddPolicy(AdministratorPolicy, policy => policy.RequireAssertion(Administrator))
             .AddPolicy("ExternalRelations.Administrator", policy =>
                 policy.RequireAuthenticatedUser().RequireAssertion(Administrator));
@@ -65,22 +72,37 @@ public static class ForgeAuthorizationExtensions
     }
 }
 
-internal sealed class WorldCreatorRequirement : IAuthorizationRequirement;
+internal sealed class WorldParticipationRequirement : IAuthorizationRequirement;
 
-// Keep journal access scoped to World Forge. Other shells may not register onboarding.
-internal sealed class WorldCreatorHandler(IServiceProvider services, ILogger<WorldCreatorHandler> logger)
-    : AuthorizationHandler<WorldCreatorRequirement>
+internal sealed class Contribution(string world, CancellationToken cancellation)
 {
-    protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context, WorldCreatorRequirement requirement)
+    public string World { get; } = world;
+    public CancellationToken Cancellation { get; } = cancellation;
+    public ParticipationContext? Actor { get; set; }
+}
+
+internal sealed class WorldParticipationHandler(IServiceProvider services, ICampusIdentity campus,
+    ILogger<WorldParticipationHandler> logger) : AuthorizationHandler<WorldParticipationRequirement>
+{
+    protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context,
+        WorldParticipationRequirement requirement)
     {
         if (context.User.Identity?.IsAuthenticated != true ||
-            services.GetService<AethericForge.Web.Services.HumanOnboarding>() is not { } onboarding) return;
+            services.GetService<ShellNavigation>() is not { FullCampus: true } shell ||
+            !shell.HasModule(HumanOnboarding.Forge)) return;
+        var operation = context.Resource as Contribution;
         try
         {
-            if (await onboarding.ContributorAsync(context.User, CancellationToken.None) is Guid id && id != Guid.Empty)
-                context.Succeed(requirement);
+            var identity = HumanOnboarding.Session(context.User).Identity;
+            var authentication = new CampusAuthentication(identity, context.User.FindFirstValue("azp"),
+                context.User.FindFirstValue("sid"), System.Diagnostics.Activity.Current?.Id ?? Guid.NewGuid().ToString());
+            var actor = await campus.ResolveParticipantAsync(authentication, HumanOnboarding.Forge,
+                operation?.Cancellation ?? CancellationToken.None);
+            if (actor == null) return;
+            if (operation != null) operation.Actor = actor;
+            context.Succeed(requirement);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Unable to verify World Forge participation");
         }

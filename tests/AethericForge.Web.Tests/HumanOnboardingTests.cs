@@ -63,6 +63,7 @@ public sealed class HumanOnboardingTests : IDisposable
             new Admit(Guid.NewGuid(), id, HumanOnboarding.Office, "Member", "", null, null)], default);
         var world = Guid.NewGuid().ToString("N");
         ((ClaimsIdentity)user.Identity!).AddClaim(new("groups", "/world-contributor"));
+        Assert.False((await auth.AuthorizeAsync(user, world, "WorldForge.Contribute")).Succeeded);
         Assert.Null(await grant(user, world, default));
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
             service.ResolveAsync(user, OnboardingAction.RequestAdmission, institution: "other"));
@@ -84,6 +85,7 @@ public sealed class HumanOnboardingTests : IDisposable
         await Administration.ApplyAsync(root, revision, [new ChangeParticipant(admission.Id,
             AethericForge.Runtime.Abstractions.Interfaces.Identity.Lifecycle.IdentityState.Suspended)], default);
         Assert.False(await Can(creator, "Create"));
+        Assert.False((await auth.AuthorizeAsync(user, world, "WorldForge.Contribute")).Succeeded);
         Assert.Null(await grant(user, world, default));
     }
 
@@ -233,6 +235,97 @@ public sealed class HumanOnboardingTests : IDisposable
         var second = Assert.Single((await store.ListAsync(default)).Requests);
         await store.DecideAsync(decline with { Digest = second.Digest, Action = ReviewAction.CreateHuman }, reviewer, default);
         Assert.Equal(PrincipalKind.Human, (await Service.ResolveAsync(User())).Principal!.Kind);
+    }
+
+    [Fact]
+    public async Task ConcurrentAgentAdmissionsAppendOnlyOnce()
+    {
+        var human = Guid.NewGuid();
+        var agent = Guid.NewGuid();
+        var sponsor = Guid.NewGuid();
+        var revision = await Administration.ApplyAsync(root, 0, [
+            new RegisterPrincipal(human, PrincipalKind.Human),
+            new Admit(sponsor, human, HumanOnboarding.Forge, "Sponsor", "", null, null),
+            new RegisterPrincipal(agent, PrincipalKind.Agentic)], default);
+        var admission = new AgentAdmission(revision, agent, HumanOnboarding.Forge, "Agent", sponsor, null);
+        Task<Guid> Submit() => new PrincipalRequests(Config).AdmitAgentAsync(admission, new("issuer", "reviewer"), default);
+        var submissions = new[] { Submit(), Submit() };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Task.WhenAll(submissions));
+        var id = Assert.Single(submissions.Where(t => t.IsCompletedSuccessfully)).Result;
+        var journal = await Journal.ReadAsync(JournalPath, default);
+        Assert.Equal(revision + 1, journal.Entries.Length);
+        Assert.Equal(id, Assert.IsType<Admit>(journal.Entries.Last().Change).Id);
+        Assert.Contains("reviewer", journal.Entries.Last().Administrator);
+    }
+
+    [Fact]
+    public async Task ForgeOnlyCampusAdmitsHumanAndSponsoredAgentThroughReviewer()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        const string forge = HumanOnboarding.Forge;
+        var human = Guid.NewGuid();
+        var agent = Guid.NewGuid();
+        var foreign = Guid.NewGuid();
+        await Administration.ApplyAsync(root, 0, [
+            new RegisterPrincipal(human, PrincipalKind.Human), new BindIdentity(human, new("issuer", "human")),
+            new Admit(foreign, human, "other", "Human", "", null, null),
+            new RegisterPrincipal(agent, PrincipalKind.Agentic), new BindIdentity(agent, new("issuer", "agent"))], default);
+        var shell = new ShellNavigation(true, new HashSet<string> { forge });
+        var context = new DefaultHttpContext { User = User() };
+        ((ClaimsIdentity)context.User.Identity!).AddClaim(new("groups", ForgeAuthorizationExtensions.AdministratorGroup));
+        await new HumanOnboarding(Config, shell).ResolveAsync(context.User, OnboardingAction.RequestAdmission, institution: forge);
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
+        builder.Configuration.AddConfiguration(Config);
+        builder.Services.AddSingleton(shell);
+        builder.Services.AddForgeAuthorization(builder.Environment, builder.Configuration);
+        await using var app = PrincipalReviewer.Build(builder);
+        await app.StartAsync();
+        try
+        {
+            using var scope = app.Services.CreateScope();
+            var auth = scope.ServiceProvider.GetRequiredService<IAuthorizationService>();
+            var review = new PrincipalReview(Config, shell, auth);
+            var disabled = new PrincipalReview(Config, new(true, new HashSet<string> { HumanOnboarding.Office }), auth);
+            Assert.True(await review.SupportsAgentsAsync(context));
+            var queue = await review.ListAsync(context);
+            var request = Assert.Single(queue.Requests);
+            var decision = new PrincipalDecision(request.Reference, request.Digest, queue.Revision, ReviewAction.AdmitHuman, null);
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => disabled.SubmitAsync(context, decision));
+            await review.SubmitAsync(context, decision);
+            queue = await review.ListAsync(context);
+            var sponsor = request.Admission!.Id;
+            var admission = new AgentAdmission(queue.Revision, Assert.Single(queue.Agents).Id, forge, "Agent", sponsor, sponsor);
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => disabled.AdmitAgentAsync(context, admission));
+            context.Request.Headers.Cookie = "ViewAsUser=1";
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => review.AdmitAgentAsync(context, admission));
+            context.Request.Headers.Cookie = "";
+            var before = await File.ReadAllBytesAsync(JournalPath);
+            foreach (var bad in new[] { admission with { Sponsor = foreign }, admission with { Operator = foreign },
+                admission with { Sponsor = Guid.Empty }, admission with { PrincipalId = human } })
+                await Assert.ThrowsAsync<HttpRequestException>(() => review.AdmitAgentAsync(context, bad));
+            Assert.Equal(before, await File.ReadAllBytesAsync(JournalPath));
+
+            var user = User("agent");
+            var world = Guid.NewGuid().ToString("N");
+            var grant = scope.ServiceProvider.GetRequiredKeyedService<Func<ClaimsPrincipal, string, CancellationToken, Task<Guid?>>>("WorldForge.Contribute");
+            ((ClaimsIdentity)user.Identity!).AddClaim(new("groups", "world-contributor"));
+            Assert.Null(await grant(user, world, default));
+            var id = await review.AdmitAgentAsync(context, admission);
+            Assert.Equal(agent, await grant(user, world, default));
+            Assert.False((await auth.AuthorizeAsync(user, "WorldForge.Create")).Succeeded);
+            ((ClaimsIdentity)user.Identity!).AddClaim(new("groups", "world-creator"));
+            Assert.True((await auth.AuthorizeAsync(user, "WorldForge.Create")).Succeeded);
+            var latest = await review.ListAsync(context);
+            Assert.Equal(queue.Revision + 1, latest.Revision);
+            var member = Assert.Single(Assert.Single(latest.Agents).Memberships);
+            Assert.Equal(id, member.Id);
+            Assert.Equal(sponsor, member.Sponsor);
+            Assert.Equal(sponsor, member.Operator);
+            await Assert.ThrowsAsync<HttpRequestException>(() => review.AdmitAgentAsync(context, admission));
+            await Assert.ThrowsAsync<HttpRequestException>(() =>
+                review.AdmitAgentAsync(context, admission with { Revision = latest.Revision }));
+        }
+        finally { await app.StopAsync(); }
     }
 
     [Fact]

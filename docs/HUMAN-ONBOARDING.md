@@ -6,7 +6,7 @@ Sign out and back in through Keycloak after upgrading. In the full Campus sideba
 
 1. Check the Person ID. If you have an existing unbound Principal (including a sponsor created during Athena setup), tell the administrator before requesting registration. They can bind the existing Human instead.
 2. Request Human Principal registration. Keep the review reference. Refresh after approval to see the durable Principal ID, kind and state.
-3. With an active Human and the External Relations module enabled, request participation. Refresh after administrator approval to see the Participant ID and status. Existing admissions, including suspended or retired ones, cannot be replaced through this form.
+3. With an active Human, request participation separately for each enabled institution (World Forge or External Relations). Refresh after administrator approval to see the Participant ID and status. Existing admissions, including suspended or retired ones, cannot be replaced through this form.
 
 ## Administrator review
 
@@ -15,9 +15,20 @@ Open **Administration → Principal Requests** at `/campus/admin/principals` in 
 1. Match the request reference, exact issuer and Keycloak subject against trusted records. A message identifies a match to your own session. A display name alone cannot establish ownership.
 2. To claim an existing sponsor, select **Bind existing Human** for the verified Principal. Check the ID, Applewood participation and sponsored agent. Only active Humans without any binding appear. Confirm the verification checkbox and choose **Record decision**. This appends only a binding. The existing Participant, sponsor, operator and agent records stay intact. There is no interactive undo.
 3. Choose **Create a new Human** only for someone without an existing Principal. To refuse a proposal choose **Decline request**. The applicant sees a decline until resubmission. Declines do not change the journal.
-4. Reopen **My institutional identity** and check the resulting ID. Request External Relations separately. Review the resulting office request against the authorized Principal and select **Approve participation** if appropriate.
+4. Reopen **My institutional identity** and check the resulting ID. Request each institution separately. Review the resulting admission request against the authorized Principal and select **Approve participation** if appropriate.
 
 Every approval rechecks the exact proposal, journal revision and allowed change shape under locks. Approved journal entries record the reviewer's issuer and subject. A declined proposal leaves a private receipt beside the inbox file. The latest decline replaces the previous receipt for that reference. Refresh after a conflict or connection failure and verify the journal before retrying. Invalid, stale or partially processed files need offline reconciliation.
+
+## Sponsored agent admission
+
+Deploy matching Campus and reviewer images. The Campus host checks administrator mode and the enabled target module. The private reviewer socket trusts only that host. The form requires a successful capability check and stays unavailable with an older reviewer. Human approvals continue using the existing decision endpoint.
+
+1. In **Administration → Principal Requests**, find **Sponsored agent admission** and the target institution. World Forge works independently of External Relations.
+2. Verify the existing active agent's Principal ID against its authenticated Campus identity. Check its other affiliations for context. Existing admissions show their state and cannot be replaced here.
+3. Enter the display name and choose an active human sponsor in this institution. Optionally select an active operator from the same institution. Check the participant IDs and confirm authority before submitting.
+4. Record the new Participant ID. Verify it with the agent's own authenticated `campus_whoami` for the target institution. The Principal ID must be unchanged. A conflict or lost response requires a refresh before retrying.
+
+The reviewer appends one admission under the journal lock. This workflow never creates a principal, changes an identity binding or grants a role. World Forge creation requires world-creator and editing requires world-contributor. Both require active participation. MCP identity resolution alone does not provide a World Forge editing tool.
 
 ## Host and offline review
 
