@@ -18,17 +18,6 @@ public sealed class HumanOnboarding(IConfiguration configuration, ShellNavigatio
 
     public const string Forge = "world-forge";
 
-    public async Task<Guid?> ContributorAsync(ClaimsPrincipal user, CancellationToken ct)
-    {
-        if (!shell.FullCampus || !shell.HasModule(Forge)) return null;
-        var (external, _) = Session(user);
-        var path = configuration["Campus:Journal"];
-        if (path == null || !Path.IsPathFullyQualified(path)) return null;
-        var register = ParticipationRegister.Replay((await Journal.ReadAsync(path, ct)).Entries);
-        return register.Resolve(external) is { Kind: PrincipalKind.Human, State: IdentityState.Active } p
-            && register.FindParticipation(p.Id, Forge) is { State: IdentityState.Active } ? p.Id : null;
-    }
-
     internal static (ExternalIdentity Identity, Guid Person) Session(ClaimsPrincipal user)
     {
         if (user.Identities.ToArray() is not [ { IsAuthenticated: true } identity ])
