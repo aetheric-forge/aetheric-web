@@ -52,6 +52,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <PackageReference Include="Grpc.AspNetCore.Server" Version="2.76.0" />
+    <PackageReference Include="Google.Protobuf" Version="3.33.5" />
+    <PackageReference Include="Grpc.Tools" Version="2.76.0" PrivateAssets="All" />
+    <Protobuf Include="../runtime/src/Tools/Aetheric.Campus.Mcp/workflow.proto" ProtoRoot="../runtime/src/Tools/Aetheric.Campus.Mcp" GrpcServices="Both" />
+    <Compile Include="../runtime/src/Tools/Aetheric.Campus.Mcp/RealmRoles.cs" Link="Hosting/Modules/RealmRoles.cs" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.16" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.StackExchangeRedis" Version="10.0.16" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />

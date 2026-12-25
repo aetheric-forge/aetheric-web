@@ -105,6 +105,8 @@ builder.Services.AddRazorComponents()
 // page, so it has to exist even when nothing can ever satisfy it.
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddForgeAuthorization(builder.Environment, builder.Configuration);
+var moduleQueries = !publicOnly && builder.Configuration.GetValue<bool>("Campus:ModuleQueries");
+if (moduleQueries) builder.Services.AddModuleQueries(builder.Configuration);
 builder.Services.AddScoped<IHomePageService, HomePageService>();
 builder.Services.AddSingleton(TimeProvider.System);
 
@@ -217,6 +219,7 @@ app.MapStaticAssets();
 if (!publicOnly)
 {
     app.MapForgeCampusDiagnostics();
+    if (moduleQueries) app.MapModuleQueries();
 }
 if (authenticationEnabled)
     app.MapForgeCampusAuthentication();
