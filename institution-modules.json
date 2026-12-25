@@ -74,7 +74,7 @@
     {
       "Id": "world-forge",
       "Repository": "https://github.com/aetheric-forge/world-forge",
-      "Revision": "7b7e260f7d35ee15462cbfc54661e8758618e9ed",
+      "Revision": "a8fb63ed4a84b574b1433afa9629430777b4b9fe",
       "SourcePath": "institutions/world-forge",
       "ConfigurationSection": "WorldForge",
       "Project": "WorldForge.Web/WorldForge.Web.csproj",
