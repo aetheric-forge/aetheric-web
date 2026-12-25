@@ -1,3 +1,4 @@
+using AethericForge.Runtime.Institutions.Abstractions.Primitives;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Security.Cryptography;
@@ -140,6 +141,15 @@ public sealed class GitInstitutionWebModule
         var version = configuration[$"{section}:Institution:Version"];
         if (version is not null && version != Definition.Requirements.Version)
             throw new InvalidDataException("Provisioned institution version differs from the loaded Git module.");
+        if (_factory is IInstitutionFactory factory && factory is IInstitutionQueries provider)
+        {
+            var queries = provider.Queries.ToDictionary(q => q.Definition.Name, StringComparer.Ordinal);
+            if (queries.Values.Any(q => !factory.Template.Capabilities.Contains(q.Definition)
+                || !Regex.IsMatch(q.Definition.Name, @"\A[a-z0-9-]+\z")
+                || string.IsNullOrWhiteSpace(q.Permission) || string.IsNullOrWhiteSpace(q.Output)))
+                throw new InvalidDataException("Invalid institution query registration.");
+            services.AddKeyedSingleton(Source.Id, new ModuleQueries(queries));
+        }
         _configure.Invoke(_factory, [services, configuration, parent]);
         services.AddSingleton(this);
         services.AddKeyedSingleton(Source.Id, this);

@@ -109,6 +109,10 @@ public sealed class MultiInstitutionModuleTests
         Assert.Same(campus, module.Resolve(campus).Context.Parent);
         Assert.Equal("World Forge", module.Resolve(campus).Context.Template.Descriptor.Name);
         Assert.Same(module, provider.GetRequiredKeyedService<GitInstitutionWebModule>("world-forge"));
+        var queries = provider.GetRequiredKeyedService<ModuleQueries>("world-forge");
+        Assert.Equal("campus:world:read", Assert.Single(queries.Queries).Value.Permission);
+        Assert.Equal("worlds", Assert.Single(queries.Queries).Key);
+        Assert.Null(provider.GetKeyedService<ModuleQueries>("game-room"));
     }
 
     [Fact]
