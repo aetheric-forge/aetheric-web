@@ -101,7 +101,7 @@ internal sealed class WorldParticipationHandler(IServiceProvider services, ICamp
     {
         if (context.User.Identity?.IsAuthenticated != true) return;
         var reading = requirement.Action == "Read";
-        var legacy = requirement.LegacyAllows(context.User);
+        var legacy = (reading || requirement.CompareGrants) && requirement.LegacyAllows(context.User);
         if (reading && legacy) context.Succeed(requirement);
         if (services.GetService<ShellNavigation>() is not { FullCampus: true } shell ||
             !shell.HasModule(HumanOnboarding.Forge)) return;
@@ -109,7 +109,7 @@ internal sealed class WorldParticipationHandler(IServiceProvider services, ICamp
         string? world = null;
         if (requirement.Action == "Contribute")
         {
-            if (!Guid.TryParseExact(operation?.World ?? context.Resource as string, "N", out var target)) return;
+            if (!Guid.TryParseExact(operation?.World ?? context.Resource as string, "N", out var target) || target == Guid.Empty) return;
             world = target.ToString("N");
         }
         try
@@ -119,16 +119,20 @@ internal sealed class WorldParticipationHandler(IServiceProvider services, ICamp
                 context.User.FindFirstValue("sid"), System.Diagnostics.Activity.Current?.Id ?? Guid.NewGuid().ToString());
             var actor = await campus.ResolveParticipantAsync(authentication, HumanOnboarding.Forge,
                 operation?.Cancellation ?? CancellationToken.None);
-            if (actor != null && requirement.CompareGrants)
-                await WorldGrantComparison.ReportAsync(services, logger, actor.Participant.Id, "browser",
-                    requirement.Action, world, legacy, operation?.Cancellation ?? CancellationToken.None);
+            // Reader remains observational. Writes require an affirmative decision
+            // from the institution, even when comparison logging is disabled.
+            bool? granted = null;
+            if (actor != null && (!reading || requirement.CompareGrants))
+                granted = await WorldGrantComparison.EvaluateAsync(services, logger, actor.Participant.Id, "browser",
+                    requirement.Action, world, requirement.CompareGrants ? legacy : null,
+                    operation?.Cancellation ?? CancellationToken.None);
             if (reading)
             {
                 logger.LogInformation("WorldForge.Read browser comparison LegacyAllowed={LegacyAllowed} ActiveParticipant={ActiveParticipant}",
                     legacy, actor != null);
                 return;
             }
-            if (actor == null || !legacy) return;
+            if (actor == null || granted != true) return;
             if (operation != null) operation.Actor = actor;
             context.Succeed(requirement);
         }

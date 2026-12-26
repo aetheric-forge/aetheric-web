@@ -30,20 +30,22 @@ public sealed class HumanOnboardingTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ForgeRequiresIndependentAdmissionAndConfiguredGroup(bool compare)
+    public async Task ForgeWritesRequireParticipationAndCurrentGrants(bool compare)
     {
         var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
         var log = new ComparisonLog();
         builder.Logging.AddProvider(log);
         builder.Configuration["WorldForge:CompareGrants"] = compare.ToString();
         var unavailable = false;
+        var canCreate = false;
+        string? allowedWorld = null;
         var checks = new List<(Guid Participant, string Action, string? World)>();
         builder.Services.AddKeyedSingleton<Func<Guid, string, string?, CancellationToken, Task<bool>>>(
             "WorldForge.Allows", (participant, action, target, _) =>
             {
                 if (unavailable) throw new InvalidOperationException("Grant store offline");
                 checks.Add((participant, action, target));
-                return Task.FromResult(action != "Contribute");
+                return Task.FromResult(action == "Create" ? canCreate : action == "Contribute" && target == allowedWorld);
             });
         builder.Configuration["Campus:Journal"] = JournalPath;
         builder.Configuration["Campus:Requests"] = Inbox;
@@ -87,22 +89,29 @@ public sealed class HumanOnboardingTests : IDisposable
         var admission = Assert.Single(queue.Requests).Admission!;
         Assert.Equal(HumanOnboarding.Forge, admission.Institution);
         revision = await Review(pending.PendingReference!, revision);
-        Assert.True(await Can(creator, "Create"));
         Assert.True(await Can(user, "Read"));
         Assert.False(await Can(User(), "Read"));
-        Assert.False(await Can(user, "Create"));
-        Assert.False(await Can(visitor, "Create"));
-        Assert.Null(await grant(creator, world, default));
-        Assert.Null(await grant(visitor, world, default));
-        Assert.Null(await grant(Member("/other/world-contributor"), world, default));
-        Assert.Null(await grant(User(), world, default));
+        Assert.False(await Can(creator, "Create"));
+        Assert.Null(await grant(user, world, default));
+        canCreate = true;
+        var withoutGroups = User();
+        Assert.True(await Can(withoutGroups, "Create"));
+        Assert.Null(await grant(withoutGroups, world, default));
+        allowedWorld = world;
+        Assert.Equal(id, await grant(withoutGroups, world, default));
         Assert.Equal(id, await grant(user, world, default));
-        Assert.Equal(id, await grant(user, Guid.NewGuid().ToString("N"), default));
+        Assert.Null(await grant(user, Guid.NewGuid().ToString("N"), default));
+        Assert.Null(await grant(user, "bad-world", default));
+        Assert.Null(await grant(user, Guid.Empty.ToString("N"), default));
+        canCreate = false;
+        allowedWorld = null;
+        Assert.False(await Can(creator, "Create"));
+        Assert.Null(await grant(user, world, default));
+        canCreate = true;
+        allowedWorld = world;
         unavailable = true;
-        Assert.True(await Can(creator, "Create"));
-        Assert.False(await Can(visitor, "Create"));
-        Assert.Equal(id, await grant(user, world, default));
-        Assert.Null(await grant(visitor, world, default));
+        Assert.False(await Can(creator, "Create"));
+        Assert.Null(await grant(user, world, default));
         unavailable = false;
         var beforeSuspension = checks.Count;
         await Administration.ApplyAsync(root, revision, [new ChangeParticipant(admission.Id,
@@ -122,7 +131,7 @@ public sealed class HumanOnboardingTests : IDisposable
             Assert.Contains(log.Messages, m => m.Contains("LegacyAllowed=True ActiveParticipant=False"));
             Assert.Contains(log.Messages, m => m.Contains("LegacyAllowed=False ActiveParticipant=True"));
         }
-        else { Assert.Empty(log.Messages); Assert.Empty(checks); }
+        else { Assert.Empty(log.Messages); Assert.NotEmpty(checks); }
     }
 
     private async Task<int> Review(string reference, int revision)
@@ -338,6 +347,10 @@ public sealed class HumanOnboardingTests : IDisposable
         var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
         builder.Configuration.AddConfiguration(Config);
         builder.Services.AddSingleton(shell);
+        Guid approved = Guid.Empty;
+        builder.Services.AddKeyedSingleton<Func<Guid, string, string?, CancellationToken, Task<bool>>>(
+            "WorldForge.Allows", (participant, action, _, _) =>
+                Task.FromResult(participant == approved && action == "Contribute"));
         builder.Services.AddForgeAuthorization(builder.Environment, builder.Configuration);
         await using var app = PrincipalReviewer.Build(builder);
         await app.StartAsync();
@@ -372,10 +385,12 @@ public sealed class HumanOnboardingTests : IDisposable
             ((ClaimsIdentity)user.Identity!).AddClaim(new("groups", "world-contributor"));
             Assert.Null(await grant(user, world, default));
             var id = await review.AdmitAgentAsync(context, admission);
+            Assert.Null(await grant(user, world, default));
+            approved = id;
             Assert.Equal(agent, await grant(user, world, default));
             Assert.False((await auth.AuthorizeAsync(user, "WorldForge.Create")).Succeeded);
             ((ClaimsIdentity)user.Identity!).AddClaim(new("groups", "world-creator"));
-            Assert.True((await auth.AuthorizeAsync(user, "WorldForge.Create")).Succeeded);
+            Assert.False((await auth.AuthorizeAsync(user, "WorldForge.Create")).Succeeded);
             var latest = await review.ListAsync(context);
             Assert.Equal(queue.Revision + 1, latest.Revision);
             var member = Assert.Single(Assert.Single(latest.Agents).Memberships);

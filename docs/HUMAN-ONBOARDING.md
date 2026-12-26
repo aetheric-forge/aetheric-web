@@ -28,7 +28,7 @@ Deploy matching Campus and reviewer images. The Campus host checks administrator
 3. Enter the display name and choose an active human sponsor in this institution. Optionally select an active operator from the same institution. Check the participant IDs and confirm authority before submitting.
 4. Record the new Participant ID. Verify it with the agent's own authenticated `campus_whoami` for the target institution. The Principal ID must be unchanged. A conflict or lost response requires a refresh before retrying.
 
-The reviewer appends one admission under the journal lock. This workflow never creates a principal, changes an identity binding or grants a role. World Forge creation requires world-creator and editing requires world-contributor. Both require active participation. MCP identity resolution alone does not provide a World Forge editing tool.
+The reviewer appends one admission under the journal lock. This workflow never creates a principal, changes an identity binding or grants a role. World Forge creation requires a Creator grant and editing requires a Contributor grant covering the target world. Both require active participation. MCP identity resolution alone does not provide a World Forge editing tool.
 
 ## Host and offline review
 
