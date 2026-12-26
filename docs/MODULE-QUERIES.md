@@ -2,7 +2,7 @@
 
 An enabled, pinned institution factory can implement IInstitutionQueries. Each query references a capability from its own template, declares its output and required effective realm permission and supplies a handler. Campus uses the verified bundle ID as the namespace. Registration runs inside existing module activation, so a failed managed activation removes its registrations. The public shell never exposes the gRPC service.
 
-The full shell opts in through `Campus__ModuleQueries=true`. See the Delivery repository's private listener instructions. Web validates the bearer signature, expiry, Registry issuer, dedicated `campus-institutions` audience and `campus:identity:read`. It resolves active institutional participation for every call. Discovery filters by effective realm roles. Query repeats authorization and passes the resolved identity, participant and correlation to the owning handler. The pilot supports no parameters or commands. The browser sign-in scheme remains separate.
+The full shell opts in through `Campus__ModuleQueries=true`. See the Delivery repository's private listener instructions. Web validates the bearer signature, expiry, Registry issuer, dedicated `campus-institutions` audience and the entry rule below. It resolves active institutional participation for every call. Discovery filters by effective realm roles. Query repeats authorization and passes the resolved identity, participant and correlation to the owning handler. The pilot supports no parameters or commands. The browser sign-in scheme remains separate.
 
 ## Verify with an authorized client
 
@@ -15,17 +15,37 @@ Use the same fresh client token through MCP for each step. Never copy the token 
 
 A successful catalogue query confirms read access only. Editing, founding and Game Room actions are outside this pilot. Game Room is a capability of World Forge. Future campaign operations remain in the world-forge namespace and must check campaign assignments before revealing any private data.
 
+## Root administration
+
+The existing Keycloak `/forge-admins` group retains administrative authority.
+The signed `groups` claim accepts the exact values `/forge-admins` and
+`forge-admins`. Configure full paths on the browser ID token and both
+bearer audiences so nested groups remain distinguishable. Verify tokens
+before rollout. A similarly named realm role provides no override.
+
+The group satisfies browser and bearer entry independently of
+`campus-member` and `campus:identity:read`. Other bearer callers still
+need identity read. Signature, issuer, audience, expiry and authenticated
+identity checks remain in force. Refresh credentials after group changes
+and close old sessions and interactive circuits for urgent removals.
+
+The WorldForge.Administer policy requires this group independently of
+participant state, local grants and development administrator settings.
+Administrative actions retain the operator's own identity. Entry confers
+no campaign assignment or participant credit. Catalogue and creative
+operations keep their existing checks.
+
 ## Staging the Campus entry role
 
 Set `Campus__RequireMemberRole=true` on both full Web and Campus MCP and
 restart them together only after reviewing the Infrastructure campus-entry
 inventory. The default is off. Verify the exact `campus-member` role in
 `realm_access.roles` on the validated browser **ID token** and both bearer
-audiences. Configure the browser mapper before enabling. A groups claim
-alone cannot satisfy entry. Preserve the existing group mapper and operation
+audiences. Configure the browser mapper before enabling. Only the root group
+can enter without the role. Preserve the existing group mapper and operation
 permissions during migration.
 
-Full Campus sign-in returns 403 before registration for a missing role.
+For ordinary callers, full Campus sign-in returns 403 before registration for a missing role.
 Existing unverified cookies require fresh sign-in. Verified tickets use
 the ID token lifetime without sliding renewal. Restart all instances to
 close existing interactive circuits. Already issued credentials can retain

@@ -77,14 +77,15 @@ public static class ForgeAuthenticationExtensions
                     options.UseTokenLifetime = requireMember;
                     options.Events.OnTokenValidated = async context =>
                     {
+                        var administrator = ForgeAuthorizationExtensions.HasAdministratorGroup(context.Principal);
                         if (requireMember || compareMember)
                         {
-                            var member = context.Principal?.Identities.ToArray() is [var identity] &&
-                                RealmRoles.Read(identity).Contains("campus-member", StringComparer.Ordinal);
-                            if (!member && compareMember)
+                            var admitted = administrator || (context.Principal?.Identities.ToArray() is [var identity] &&
+                                RealmRoles.Read(identity).Contains("campus-member", StringComparer.Ordinal));
+                            if (!admitted && compareMember)
                                 context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
                                     .CreateLogger("Campus.Entry").LogWarning("Campus sign-in without campus-member");
-                            if (!member && requireMember)
+                            if (!admitted && requireMember)
                             {
                                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                                 context.HandleResponse();

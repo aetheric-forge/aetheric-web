@@ -40,6 +40,7 @@ public static class ModuleQueryHosting
             .RequireAssertion(context =>
             {
                 if (context.User.Identities.ToArray() is not [var identity]) return false;
+                if (ForgeAuthorizationExtensions.HasAdministratorGroup(context.User)) return true;
                 var roles = RealmRoles.Read(identity);
                 if (!roles.Contains("campus:identity:read", StringComparer.Ordinal)) return false;
                 var member = roles.Contains("campus-member", StringComparer.Ordinal);

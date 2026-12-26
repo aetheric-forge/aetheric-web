@@ -85,7 +85,7 @@ public sealed class ModuleQueryTests : IDisposable
         using var channel = GrpcChannel.ForAddress("https://localhost",
             new GrpcChannelOptions { HttpHandler = app.GetTestServer().CreateHandler() });
         var client = new InstitutionalWorkflow.InstitutionalWorkflowClient(channel);
-        Metadata Token(string role = Read, string audience = "campus-institutions", string member = "campus-member")
+        Metadata Token(string role = Read, string audience = "campus-institutions", string member = "campus-member", string? group = null)
         {
             var jwt = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
             {
@@ -94,7 +94,9 @@ public sealed class ModuleQueryTests : IDisposable
                 Claims = new Dictionary<string, object>
                 {
                     ["sub"] = "subject", ["azp"] = "fixture",
-                    ["realm_access"] = new Dictionary<string, object> { ["roles"] = new[] { "campus:identity:read", role, member } }
+                    ["groups"] = new[] { group ?? "/test" },
+                    ["realm_access"] = new Dictionary<string, object> { ["roles"] = group == null
+                        ? new[] { "campus:identity:read", role, member } : Array.Empty<string>() }
                 }
             });
             return new Metadata { { "authorization", "Bearer " + jwt } };
@@ -107,6 +109,9 @@ public sealed class ModuleQueryTests : IDisposable
         }
         await Denied(client.DiscoverAsync(request, Token(audience: "other")), StatusCode.Unauthenticated);
         await Denied(client.DiscoverAsync(request, Token(member: "campus-members")));
+        await Denied(client.DiscoverAsync(request, Token(group: "/unit/forge-admins")));
+        var admin = await client.DiscoverAsync(request, Token(group: "/forge-admins"));
+        Assert.Empty(JsonDocument.Parse(admin.ResultJson).RootElement.GetProperty("capabilities").EnumerateArray());
         var noRead = Token("world-player");
         var empty = await client.DiscoverAsync(request, noRead);
         Assert.Empty(JsonDocument.Parse(empty.ResultJson).RootElement.GetProperty("capabilities").EnumerateArray());

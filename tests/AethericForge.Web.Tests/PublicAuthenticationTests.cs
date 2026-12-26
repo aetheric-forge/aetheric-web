@@ -84,11 +84,16 @@ public class PublicAuthenticationTests
 
     [Theory]
     [InlineData("campus-member", true)]
+    [InlineData("forge-admin", false)]
+    [InlineData("forge-admins", false)]
+    [InlineData("", true, true, "/forge-admins")]
+    [InlineData("", true, true, "forge-admins")]
+    [InlineData("", false, true, "/other/forge-admins")]
     [InlineData("campus:identity:read", false, false)]
     [InlineData("campus:identity:read", false)]
     [InlineData("Campus-Member", false)]
     [InlineData("/campus-member", false)]
-    public async Task Campus_entry_checks_the_validated_realm_role_before_registration(string role, bool member, bool enforce = true)
+    public async Task Campus_entry_checks_the_validated_realm_role_before_registration(string role, bool member, bool enforce = true, string group = "/campus-member")
     {
         var configuration = Configuration();
         configuration["Campus:RequireMemberRole"] = enforce.ToString();
@@ -100,7 +105,7 @@ public class PublicAuthenticationTests
         var options = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("OpenIdConnect");
         Assert.Equal(enforce, options.UseTokenLifetime);
         var principal = new ClaimsPrincipal(new ClaimsIdentity([
-            new Claim("groups", "/campus-member"),
+            new Claim("groups", group),
             new Claim("realm_access", System.Text.Json.JsonSerializer.Serialize(new { roles = new[] { role } }), "JSON")
         ], "oidc"));
         var context = new TokenValidatedContext(new DefaultHttpContext { RequestServices = provider },

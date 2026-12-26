@@ -58,17 +58,18 @@ public static class ForgeAuthorizationExtensions
                 .AddRequirements(new WorldParticipationRequirement(compareGrants, "Create", user => Member(user, "world-creator"))))
             .AddPolicy("WorldForge.Contribute", policy => policy.RequireAuthenticatedUser()
                 .AddRequirements(new WorldParticipationRequirement(compareGrants, "Contribute", user => Member(user, "world-contributor"))))
-            .AddPolicy(AdministratorPolicy, policy => policy.RequireAssertion(Administrator))
+            .AddPolicy(AdministratorPolicy, policy => policy.RequireAuthenticatedUser().RequireAssertion(Administrator))
+            .AddPolicy("WorldForge.Administer", policy => policy.RequireAuthenticatedUser()
+                .RequireAssertion(context => HasAdministratorGroup(context.User)))
             .AddPolicy("ExternalRelations.Administrator", policy =>
                 policy.RequireAuthenticatedUser().RequireAssertion(Administrator));
 
         return services;
     }
 
-    private static bool HasAdministratorGroup(ClaimsPrincipal user) =>
-        user.FindAll("groups").Any(claim =>
-            string.Equals(claim.Value, AdministratorGroup, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(claim.Value, AdministratorGroup.TrimStart('/'), StringComparison.OrdinalIgnoreCase));
+    internal static bool HasAdministratorGroup(ClaimsPrincipal? user) =>
+        user?.Identities.ToArray() is [{ IsAuthenticated: true } identity] &&
+        identity.FindAll("groups").Any(claim => claim.Value is AdministratorGroup or "forge-admins");
 
     private static bool IsDevelopmentAdministrator(ClaimsPrincipal user, IReadOnlyCollection<string> subjects)
     {

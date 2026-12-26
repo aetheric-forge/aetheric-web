@@ -196,6 +196,31 @@ public sealed class HumanOnboardingTests : IDisposable
         new Dictionary<string, string?> { ["Campus:Journal"] = JournalPath, ["Campus:Requests"] = Inbox,
             ["Campus:ReviewSocket"] = Path.Combine(root, "review.sock") }).Build();
 
+    [Theory]
+    [InlineData("/forge-admins", true)]
+    [InlineData("forge-admins", true)]
+    [InlineData("/other/forge-admins", false)]
+    [InlineData("/forge-admin", false)]
+    [InlineData("/campus-member", false)]
+    public async Task RootAdministrationNeedsNoParticipantOrGrantStore(string group, bool allowed)
+    {
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
+        builder.Configuration["Campus:RequireMemberRole"] = "true";
+        builder.Configuration["WorldForge:CompareGrants"] = "true";
+        builder.Services.AddForgeAuthorization(builder.Environment, builder.Configuration);
+        await using var app = builder.Build();
+        using var scope = app.Services.CreateScope();
+        var auth = scope.ServiceProvider.GetRequiredService<IAuthorizationService>();
+        var user = User();
+        ((ClaimsIdentity)user.Identity!).AddClaim(new("groups", group));
+        ((ClaimsIdentity)user.Identity!).AddClaim(new("realm_access", """{"roles":["forge-admin","forge-admins"]}""", "JSON"));
+        foreach (var policy in new[] { "ForgeAdministrator", "ExternalRelations.Administrator", "WorldForge.Administer" })
+        {
+            Assert.Equal(allowed, (await auth.AuthorizeAsync(user, policy)).Succeeded);
+            Assert.False((await auth.AuthorizeAsync(new ClaimsPrincipal(new ClaimsIdentity(user.Claims)), policy)).Succeeded);
+        }
+    }
+
     [Fact]
     public async Task OnlyAdministratorModeCanReview()
     {
