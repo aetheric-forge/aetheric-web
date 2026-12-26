@@ -83,7 +83,7 @@ observations do not assign roles or change catalogue authorization.
 After installing a World Forge module that provides the keyed
 `WorldForge.Allows` delegate, enable `WorldForge__CompareGrants=true`
 on Web. Default off. This includes the read participation comparison and
-adds grant checks for active participants on browser Read, Create and
+compares legacy access with internal grants for browser Read, Create and
 Contribute, plus MCP catalogue discovery and query. The host supplies
 the resolved participant ID. Only contribution carries a world ID today.
 The general browser policy and unfiltered catalogue require an
@@ -91,6 +91,7 @@ institution-wide Reader in this comparison. A scoped Reader alone cannot
 authorize all records. Resource-specific reads need filtering before cutover.
 
 Review LegacyAllowed and GrantAllowed together by channel and action.
-An unavailable provider or timed-out lookup produces a warning, never an
-allow or denial based on missing data. The legacy checks still decide.
-No grants are written. Keep the switch off on older module pins.
+Creator and Contributor grants decide writes regardless of this setting.
+Missing or unavailable grants deny writes. Browser reading and MCP
+catalogue queries retain the existing policies during comparison.
+The lookup never writes grants. See [World Forge participation](WORLD-FORGE-PARTICIPATION.md).

@@ -93,7 +93,7 @@ public sealed class ModuleQueryService(ShellNavigation shell, ICampusIdentity ca
             module.Queries.Values.Any(q => q.Definition.Name == "worlds" && q.Permission == "campus:world:read"))
         {
             if (configuration.GetValue<bool>("WorldForge:CompareGrants"))
-                await WorldGrantComparison.ReportAsync(services, logger, actor.Participant.Id,
+                await WorldGrantComparison.EvaluateAsync(services, logger, actor.Participant.Id,
                     discover ? "discovery" : "query", "Read", null,
                     roles.Contains("campus:world:read", StringComparer.Ordinal), ct);
             // Only reached after active participation has been resolved. Never invoke the query for comparison.
