@@ -54,7 +54,10 @@ public sealed class ModuleQueryTests : IDisposable
         builder.Configuration["Campus:Journal"] = Path.Combine(root.FullName, "participation.json");
         var log = new ComparisonLog();
         builder.Logging.AddProvider(log);
-        builder.Configuration["WorldForge:CompareReadParticipation"] = "true";
+        builder.Configuration["WorldForge:CompareGrants"] = "true";
+        builder.Services.AddKeyedSingleton<Func<Guid, string, string?, CancellationToken, Task<bool>>>(
+            "WorldForge.Allows", (id, action, world, _) =>
+                Task.FromResult(id == participant && action == "Read" && world == null));
         builder.Configuration["Campus:CompareMemberRole"] = "true";
         builder.Configuration["Campus:RequireMemberRole"] = "true";
         builder.Services.AddForgeAuthorization(builder.Environment, builder.Configuration);
@@ -114,6 +117,8 @@ public sealed class ModuleQueryTests : IDisposable
         request.Capability = "world-forge.worlds";
         await Denied(client.QueryAsync(request, noRead));
         Assert.Null(seen);
+        Assert.Contains(log.Messages, m => m.Contains("query Read grant comparison LegacyAllowed=False GrantAllowed=True"));
+        Assert.Contains(log.Messages, m => m.Contains("discovery Read grant comparison LegacyAllowed=False GrantAllowed=True"));
         Assert.Contains(log.Messages, m => m.Contains("query comparison LegacyAllowed=False ActiveParticipant=True"));
         await Denied(client.ExecuteAsync(request, token));
         var reply = await client.QueryAsync(request, token);

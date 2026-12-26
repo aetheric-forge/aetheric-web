@@ -28,6 +28,7 @@ public static class ForgeAuthorizationExtensions
         static bool Member(ClaimsPrincipal user, string group) =>
             user.HasClaim("groups", group) || user.HasClaim("groups", "/" + group);
 
+        var compareGrants = configuration.GetValue<bool>("WorldForge:CompareGrants");
         bool LegacyRead(ClaimsPrincipal user) => !configuration.GetValue<bool>("WorldForge:RequireVisitorGroup")
             || Member(user, "world-visitor") || Member(user, "world-creator") || Member(user, "world-contributor");
 
@@ -47,19 +48,16 @@ public static class ForgeAuthorizationExtensions
             .AddPolicy("WorldForge.Read", policy =>
             {
                 policy.RequireAuthenticatedUser();
-                if (configuration.GetValue<bool>("WorldForge:CompareReadParticipation"))
-                    policy.AddRequirements(new WorldParticipationRequirement(LegacyRead));
+                if (configuration.GetValue<bool>("WorldForge:CompareReadParticipation") ||
+                    compareGrants)
+                    policy.AddRequirements(new WorldParticipationRequirement(compareGrants, "Read", LegacyRead));
                 else
                     policy.RequireAssertion(context => LegacyRead(context.User));
             })
             .AddPolicy("WorldForge.Create", policy => policy.RequireAuthenticatedUser()
-                .RequireAssertion(context => Member(context.User, "world-creator"))
-                .AddRequirements(new WorldParticipationRequirement()))
+                .AddRequirements(new WorldParticipationRequirement(compareGrants, "Create", user => Member(user, "world-creator"))))
             .AddPolicy("WorldForge.Contribute", policy => policy.RequireAuthenticatedUser()
-                .RequireAssertion(context => Guid.TryParseExact(context.Resource is Contribution operation
-                        ? operation.World : context.Resource as string, "N", out _)
-                    && Member(context.User, "world-contributor"))
-                .AddRequirements(new WorldParticipationRequirement()))
+                .AddRequirements(new WorldParticipationRequirement(compareGrants, "Contribute", user => Member(user, "world-contributor"))))
             .AddPolicy(AdministratorPolicy, policy => policy.RequireAssertion(Administrator))
             .AddPolicy("ExternalRelations.Administrator", policy =>
                 policy.RequireAuthenticatedUser().RequireAssertion(Administrator));
@@ -79,9 +77,12 @@ public static class ForgeAuthorizationExtensions
     }
 }
 
-internal sealed class WorldParticipationRequirement(Func<ClaimsPrincipal, bool>? compareRead = null) : IAuthorizationRequirement
+internal sealed class WorldParticipationRequirement(bool compareGrants, string action, Func<ClaimsPrincipal, bool> legacy)
+    : IAuthorizationRequirement
 {
-    public Func<ClaimsPrincipal, bool>? CompareRead { get; } = compareRead;
+    public bool CompareGrants { get; } = compareGrants;
+    public string Action { get; } = action;
+    public bool LegacyAllows(ClaimsPrincipal user) => legacy(user);
 }
 
 internal sealed class Contribution(string world, CancellationToken cancellation)
@@ -98,11 +99,18 @@ internal sealed class WorldParticipationHandler(IServiceProvider services, ICamp
         WorldParticipationRequirement requirement)
     {
         if (context.User.Identity?.IsAuthenticated != true) return;
-        var legacy = requirement.CompareRead?.Invoke(context.User);
-        if (legacy == true) context.Succeed(requirement);
+        var reading = requirement.Action == "Read";
+        var legacy = requirement.LegacyAllows(context.User);
+        if (reading && legacy) context.Succeed(requirement);
         if (services.GetService<ShellNavigation>() is not { FullCampus: true } shell ||
             !shell.HasModule(HumanOnboarding.Forge)) return;
         var operation = context.Resource as Contribution;
+        string? world = null;
+        if (requirement.Action == "Contribute")
+        {
+            if (!Guid.TryParseExact(operation?.World ?? context.Resource as string, "N", out var target)) return;
+            world = target.ToString("N");
+        }
         try
         {
             var identity = HumanOnboarding.Session(context.User).Identity;
@@ -110,19 +118,22 @@ internal sealed class WorldParticipationHandler(IServiceProvider services, ICamp
                 context.User.FindFirstValue("sid"), System.Diagnostics.Activity.Current?.Id ?? Guid.NewGuid().ToString());
             var actor = await campus.ResolveParticipantAsync(authentication, HumanOnboarding.Forge,
                 operation?.Cancellation ?? CancellationToken.None);
-            if (legacy.HasValue)
+            if (actor != null && requirement.CompareGrants)
+                await WorldGrantComparison.ReportAsync(services, logger, actor.Participant.Id, "browser",
+                    requirement.Action, world, legacy, operation?.Cancellation ?? CancellationToken.None);
+            if (reading)
             {
                 logger.LogInformation("WorldForge.Read browser comparison LegacyAllowed={LegacyAllowed} ActiveParticipant={ActiveParticipant}",
-                    legacy.Value, actor != null);
+                    legacy, actor != null);
                 return;
             }
-            if (actor == null) return;
+            if (actor == null || !legacy) return;
             if (operation != null) operation.Actor = actor;
             context.Succeed(requirement);
         }
-        catch (Exception) when (legacy.HasValue)
+        catch (Exception) when (reading)
         {
-            logger.LogWarning("WorldForge.Read browser comparison unavailable LegacyAllowed={LegacyAllowed}", legacy.Value);
+            logger.LogWarning("WorldForge.Read browser comparison unavailable LegacyAllowed={LegacyAllowed}", legacy);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

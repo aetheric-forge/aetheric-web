@@ -57,3 +57,20 @@ ActiveParticipant values at Information level. A mismatch indicates a
 potential gain or loss. Investigate unavailable checks separately. No user
 IDs, tokens or catalogue data are included in comparison messages. These
 observations do not assign roles or change catalogue authorization.
+
+### Comparing internal World Forge assignments
+
+After installing a World Forge module that provides the keyed
+`WorldForge.Allows` delegate, enable `WorldForge__CompareGrants=true`
+on Web. Default off. This includes the read participation comparison and
+adds grant checks for active participants on browser Read, Create and
+Contribute, plus MCP catalogue discovery and query. The host supplies
+the resolved participant ID. Only contribution carries a world ID today.
+The general browser policy and unfiltered catalogue require an
+institution-wide Reader in this comparison. A scoped Reader alone cannot
+authorize all records. Resource-specific reads need filtering before cutover.
+
+Review LegacyAllowed and GrantAllowed together by channel and action.
+An unavailable provider or timed-out lookup produces a warning, never an
+allow or denial based on missing data. The legacy checks still decide.
+No grants are written. Keep the switch off on older module pins.
