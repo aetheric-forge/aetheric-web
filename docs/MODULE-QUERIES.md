@@ -1,8 +1,83 @@
-# Read-only institutional queries
+# Institutional queries and commands
 
-An enabled, pinned institution factory can implement IInstitutionQueries. Each query references a capability from its own template, declares its output and permission identifier and supplies a handler. Campus uses the verified bundle ID as the namespace. Registration runs inside existing module activation, so a failed managed activation removes its registrations. The public shell never exposes the gRPC service.
+The full Campus shell exposes its existing workflow service when Campus__ModuleQueries=true.
+The public shell has no module workflow listener. Configure the gateway's exact
+Campus__WorkflowOwners__<institution-id> HTTPS origin and enable the module.
+The owner validates the signed bearer for the Registry issuer and campus-institutions audience,
+then resolves active Human or Agentic participation from Campus on every call.
+Keep bearer entry and browser authentication separate. See Delivery for listener setup.
 
-The full shell opts in through `Campus__ModuleQueries=true`. See the Delivery repository's private listener instructions. Web validates the bearer signature, expiry, Registry issuer, dedicated `campus-institutions` audience and the entry rule below. It resolves active institutional participation for every call. Discovery checks an institution-wide Reader grant for world-forge.worlds and effective realm roles for other queries. Query repeats authorization and passes the resolved identity, participant and correlation to the owning handler. The pilot supports no parameters or commands. The browser sign-in scheme remains separate.
+## Author a capability
+
+Implement IInstitutionQueries on the pinned IInstitutionFactory. Put an InstitutionQuery
+in Queries or an InstitutionCommand in Commands. A command-only factory returns an empty
+Queries collection. Declare the same CapabilityDefinition in the template and keep the
+institution manifest aligned. Use the bundle ID and a local lowercase letter/digit/hyphen
+name starting with a letter or digit. The host qualifies it once. Duplicate names across
+kinds, mismatched owners, undeclared definitions, missing policies or handlers and
+invalid fields prevent activation. Do not advertise a handler before it is implemented.
+
+For example, a test institution could declare the following contract with its own
+AuthorizeAsync method and a read-only application handler.
+
+```csharp
+var find = new CapabilityDefinition("lookup", "Read one item by target.");
+var contract = new CapabilityContract("sample", find, OperationKind.Query,
+    [new("target", FieldType.String), new("limit", FieldType.Integer, false)],
+    new("Item", [new("id", FieldType.String), new("revision", FieldType.Integer)]),
+    "Sample.Read", "target", "One target per call", AuthorizeAsync);
+var query = new InstitutionQuery(contract, ReadAsync);
+```
+
+Each handler and policy receives the scoped services, CapabilityRequest and cancellation
+token. During discovery Arguments is null. Return eligibility only. Do not place private
+identifiers in descriptions, field names, constraints or scopes. During invocation Arguments
+is a validated object, including {} for a parameterless query. Check the actual permission
+and assignment for the target again. A missing or failed decision cannot run the handler.
+Use Actor.ParticipantId for institutional grants and Actor.PrincipalId for principal credit.
+Use the verified issuer, subject, client and correlation from Actor. Never bind identity
+from inputs. Queries must only call read operations. Commands delegate changes and domain
+validation to the application. Declare any operation identifier as a required string,
+preserve it unchanged, and describe the retry policy. The gateway does not retry or
+route an owner failure to another authority.
+
+Call campus_capabilities with institution. The definition name is the full identifier.
+Use campus_query with institution, capability and optional parameters, or campus_execute
+with institution, capability and command. Both objects travel as JSON in command_json.
+Omit parameters for parameterless queries. Commands always require an object.
+The discovery parameters and fields arrays describe inputs and results. Required defaults
+to true. Types are string, integer (signed 64-bit), number (finite), boolean and strings
+(an array of strings). Keys are case-sensitive identifiers. Omit absent optional fields.
+Nulls, duplicate or extra keys and type mismatches fail validation. Output is a named
+object or an array of those objects when Many is true. Return web JSON field names.
+Domain constraints belong in the institution. Avoid serializing persistence objects.
+
+## Results
+
+Success returns correlation and result. Return ApplicationFailure with a stable public
+code such as invalid_title or revision_changed and set Conflict for stale operations.
+Use a letter followed by up to 63 letters, digits, dots, underscores or hyphens.
+Never encode private data in codes. The gateway returns correlation, error and code
+for ApplicationValidation or ApplicationConflict. Older independent owners retain
+their existing result envelopes. Module transport errors include correlation and error.
+
+| Error | Meaning |
+|---|---|
+| Unauthenticated | Invalid bearer or identity. Entry can also reject with HTTP 401 or 403 before dispatch. |
+| FailedPrecondition | No active participation for this institution |
+| Unavailable | No owner, enabled module or reachable service |
+| NotFound | Unregistered operation |
+| Unimplemented | Wrong operation kind |
+| InvalidArgument | Malformed envelope or JSON |
+| OutOfRange | Input does not match the field contract |
+| PermissionDenied | Entry or institutional policy denied the operation |
+| Internal | Policy, handler or result contract failed |
+| DataLoss | Correlation mismatch or unreadable owner response |
+
+Deploy the updated gateway before enabling new handlers. Build modules and Web against
+the same Runtime revision. Recompile factories using the former InstitutionQuery constructor.
+The protobuf additions are optional on the wire. Old gateways do not interpret application
+failure fields. Verify discovery and a read after activating the matched plugin and host.
 
 ## Verify with an authorized client
 
@@ -69,5 +144,4 @@ These checks measure token claims. They cannot enumerate dormant users.
 Web checks active participation and an institution-wide Reader assignment
 on every browser authorization, catalogue discovery and direct query.
 Discovery reports WorldForge.Read as the requirement. Missing or unavailable
-grants hide the catalogue and deny direct queries. The module's historical
-campus:world:read metadata does not grant access.
+grants prevent successful access. A failed policy lookup can return Internal.

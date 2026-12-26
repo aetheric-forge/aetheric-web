@@ -28,8 +28,7 @@ separately to writers who need the browser.
 
 ## Rollout
 
-Deploy with the grant provider from World Forge 0bb630d or a compatible
-successor. Confirm current assignments before deployment. After rollout,
+Deploy the pinned World Forge module with the matching Runtime and Web host as described in [MODULE-QUERIES.md](MODULE-QUERIES.md). Confirm current assignments before deployment. After rollout,
 test a permitted reader and writer and a participant without the grant. If rollback
 is needed, reconcile changes and revocations before restoring an older
 host that trusts group claims. Keep writes closed if that would restore

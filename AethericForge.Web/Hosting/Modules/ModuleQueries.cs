@@ -8,7 +8,6 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace AethericForge.Web.Hosting.Modules;
 
-public sealed record ModuleQueries(IReadOnlyDictionary<string, InstitutionQuery> Queries);
 
 public static class ModuleQueryHosting
 {
@@ -55,63 +54,94 @@ public static class ModuleQueryHosting
         app.MapGrpcService<ModuleQueryService>().RequireAuthorization(Scheme);
 }
 
-public sealed class ModuleQueryService(ShellNavigation shell, ICampusIdentity campus, IServiceProvider services,
-    ILogger<ModuleQueryService> logger)
+public sealed class ModuleQueryService(ShellNavigation shell, ICampusIdentity campus, IServiceProvider services)
     : InstitutionalWorkflow.InstitutionalWorkflowBase
 {
-    public override Task<Reply> Discover(Request request, ServerCallContext context) =>
-        Run(request, context, discover: true);
+    public override Task<Reply> Discover(Request request, ServerCallContext context) => Run(request, context, null);
+    public override Task<Reply> Query(Request request, ServerCallContext context) => Run(request, context, OperationKind.Query);
+    public override Task<Reply> Execute(Request request, ServerCallContext context) => Run(request, context, OperationKind.Command);
 
-    public override Task<Reply> Query(Request request, ServerCallContext context) =>
-        Run(request, context, discover: false);
+    static RpcException Error(StatusCode code) => new(new Status(code, code.ToString()));
 
-    public override Task<Reply> Execute(Request request, ServerCallContext context) =>
-        throw Denied();
+    static object Describe(ContractField field) =>
+        new { field.Name, type = field.Type.ToString().ToLowerInvariant(), field.Required };
 
-    private static RpcException Denied() => new(new Status(StatusCode.PermissionDenied, "Denied"));
-
-    private async Task<Reply> Run(Request request, ServerCallContext context, bool discover)
+    static async Task<T> Invoke<T>(Func<Task<T>> action, CancellationToken ct)
     {
-        if (!Guid.TryParseExact(request.Correlation, "D", out var correlation) || correlation == Guid.Empty ||
-            request.CommandJson.Length != 0 || discover != (request.Capability.Length == 0))
-            throw new RpcException(new Status(StatusCode.InvalidArgument, "Invalid request"));
+        try { return await action(); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw Error(StatusCode.Cancelled); }
+        catch (Exception) { throw Error(StatusCode.Internal); }
+    }
 
+    async Task<Reply> Run(Request request, ServerCallContext context, OperationKind? kind)
+    {
         var id = request.Institution;
+        if (!Guid.TryParseExact(request.Correlation, "D", out var correlation) || correlation == Guid.Empty ||
+            string.IsNullOrWhiteSpace(id) || (kind == null ? request.Capability.Length != 0 || request.CommandJson.Length != 0
+                : string.IsNullOrWhiteSpace(request.Capability)))
+            throw Error(StatusCode.InvalidArgument);
         if (!shell.FullCampus || !shell.HasModule(id) ||
-            services.GetKeyedService<ModuleQueries>(id) is not { } module) throw Denied();
+            services.GetKeyedService<ModuleQueries>(id) is not { } module) throw Error(StatusCode.Unavailable);
         var user = context.GetHttpContext().User;
         if (user.Identities.ToArray() is not [{ IsAuthenticated: true } identity] ||
             identity.FindAll("sub").ToArray() is not [var subject] ||
-            identity.FindAll("iss").ToArray() is not [var issuer]) throw Denied();
+            identity.FindAll("iss").ToArray() is not [var issuer]) throw Error(StatusCode.Unauthenticated);
         var ct = context.CancellationToken;
-        var actor = await campus.ResolveParticipantAsync(new(new(issuer.Value, subject.Value),
-            user.FindFirstValue("azp"), user.FindFirstValue("sid"), request.Correlation), id, ct) ?? throw Denied();
-        var roles = RealmRoles.Read(identity);
-        bool Catalogue(InstitutionQuery q) => id == "world-forge" && q.Definition.Name == "worlds";
-        var reader = false;
-        if ((discover || request.Capability == "world-forge.worlds") && module.Queries.Values.Any(Catalogue))
+        var actor = await Invoke(() => campus.ResolveParticipantAsync(new(new(issuer.Value, subject.Value),
+            user.FindFirstValue("azp"), user.FindFirstValue("sid"), request.Correlation), id, ct), ct)
+            ?? throw Error(StatusCode.FailedPrecondition);
+        var caller = new QueryActor(actor.Principal.Id, actor.Participant.Id, issuer.Value, subject.Value,
+            actor.Authentication.Client, correlation);
+        CapabilityRequest Bind(CapabilityContract c, JsonElement? input) =>
+            new(caller, id, $"{id}.{c.Definition.Name}", c.Kind, c.Permission, input);
+        var reply = new Reply { Correlation = request.Correlation };
+        if (kind == null)
         {
-            reader = await WorldGrantAuthorization.EvaluateAsync(services, logger, actor.Participant.Id,
-                discover ? "discovery" : "query", "Read", null, ct);
-        }
-        var available = module.Queries.Values.Where(q => Catalogue(q)
-            ? reader : roles.Contains(q.Permission, StringComparer.Ordinal));
-        string Name(InstitutionQuery q) => $"{id}.{q.Definition.Name}";
-        object result;
-        if (discover)
-        {
-            result = new { capabilities = available.Select(q => new
+            var capabilities = new List<object>();
+            foreach (var registration in module.Operations.Values)
             {
-                definition = q.Definition with { Name = Name(q) }, institution = id, kind = "query",
-                input = "none", output = q.Output, requires = Catalogue(q) ? "WorldForge.Read" : q.Permission, available = true
-            }) };
+                var c = registration.Contract;
+                var discovery = Bind(c, null);
+                if (!await Invoke(() => c.AuthorizeAsync(services, discovery, ct), ct)) continue;
+                capabilities.Add(new {
+                    definition = c.Definition with { Name = discovery.Capability }, institution = id,
+                    kind = c.Kind.ToString().ToLowerInvariant(), input = c.Input.Count == 0 ? "none" : "object",
+                    parameters = c.Input.Select(Describe), output = c.Output.Name + (c.Output.Many ? "[]" : ""),
+                    fields = c.Output.Fields.Select(Describe), requires = c.Permission, c.Scope, c.Constraints,
+                    available = true, authorizationAtInvocation = true
+                });
+            }
+            reply.ResultJson = JsonSerializer.Serialize(new { capabilities }, JsonSerializerOptions.Web);
+            return reply;
         }
-        else
+        if (!module.Operations.TryGetValue(request.Capability, out var operation)) throw Error(StatusCode.NotFound);
+        var contract = operation.Contract;
+        if (contract.Kind != kind) throw Error(StatusCode.Unimplemented);
+        JsonElement input;
+        try
         {
-            var query = available.SingleOrDefault(q => Name(q) == request.Capability) ?? throw Denied();
-            result = await query.ReadAsync(services, new(actor.Principal.Id, actor.Participant.Id,
-                issuer.Value, subject.Value, actor.Authentication.Client, correlation), ct);
+            input = JsonSerializer.Deserialize<JsonElement>(request.CommandJson.Length == 0 && kind == OperationKind.Query
+                ? "{}" : request.CommandJson);
         }
-        return new Reply { Correlation = request.Correlation, ResultJson = JsonSerializer.Serialize(result, JsonSerializerOptions.Web) };
+        catch (JsonException) { throw Error(StatusCode.InvalidArgument); }
+        if (!ModuleQueries.Matches(input, contract.Input)) throw Error(StatusCode.OutOfRange);
+        var invocation = Bind(contract, input);
+        if (!await Invoke(() => contract.AuthorizeAsync(services, invocation, ct), ct))
+            throw Error(StatusCode.PermissionDenied);
+        var result = await Invoke(() => operation.Invoke(services, invocation, ct), ct);
+        if (result is ApplicationFailure failure)
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(failure.Code ?? "", @"\A[a-zA-Z][a-zA-Z0-9_.-]{0,63}\z"))
+                throw Error(StatusCode.Internal);
+            reply.ApplicationCode = failure.Code;
+            reply.Conflict = failure.Conflict;
+            return reply;
+        }
+        var output = await Invoke(() => Task.FromResult(JsonSerializer.SerializeToElement(result, JsonSerializerOptions.Web)), ct);
+        bool Valid(JsonElement item) => ModuleQueries.Matches(item, contract.Output.Fields);
+        if (contract.Output.Many ? output.ValueKind != JsonValueKind.Array || !output.EnumerateArray().All(Valid) : !Valid(output))
+            throw Error(StatusCode.Internal);
+        reply.ResultJson = output.GetRawText();
+        return reply;
     }
 }
