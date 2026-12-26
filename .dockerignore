@@ -11,3 +11,13 @@ Dockerfile
 README.md
 **/.git
 .module-build
+**/.env
+**/.env.*
+**/*.key
+**/*.pfx
+**/*.p12
+**/TestResults
+# Module bundles are already built under AethericForge.Web/modules.
+institutions/
+docker/certs/
+tests/

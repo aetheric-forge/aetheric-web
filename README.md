@@ -21,3 +21,17 @@ Library, Archive, and Decisions also use pinned Git-backed modules. See
 
 Operations and Talent management workspaces use the existing campus institutions. See
 [their routes, access, and persistence](docs/architecture/operations-talent.md).
+
+## Container CA trust
+
+Images use the base image's system trust store. Keep private roots outside the
+build context. For internal TLS, mount the deployment's public root certificate
+read-only under `/usr/local/share/ca-certificates/` with a `.crt` extension
+and run `update-ca-certificates` before starting the process. Never mount the
+CA private key.
+
+Web Compose already does this with `STEP_CA_ROOT_CERT` (default
+`/opt/aetheric/platform/pki/root_ca.crt`). The activation image runs
+`update-ca-certificates` at startup and needs the same mount for private TLS.
+Build the institution bundles before the Web image with
+`python3 scripts/build-institution-modules.py`.

@@ -3,8 +3,7 @@ WORKDIR /src
 COPY . .
 RUN dotnet publish tools/Decisions.Activation/Decisions.Activation.csproj -c Release -o /out
 FROM mcr.microsoft.com/dotnet/runtime:10.0
-COPY docker/certs/aetheric-forge-ca.crt /usr/local/share/ca-certificates/aetheric-forge-ca.crt
-RUN update-ca-certificates
 COPY --from=build /out /app
+# Private CA trust comes from the deployment at runtime.
 WORKDIR /app
 ENTRYPOINT ["/bin/sh", "-c", "update-ca-certificates >/dev/null && exec dotnet Decisions.Activation.dll \"$@\"", "activation"]

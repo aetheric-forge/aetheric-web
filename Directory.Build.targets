@@ -15,4 +15,16 @@
     <ProjectReference Remove="../../primitives/src/Primitives.MongoDb/Primitives.MongoDb.csproj" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)primitives/src/Primitives.MongoDb/Primitives.MongoDb.csproj" />
   </ItemGroup>
+  <!-- Pinned institution runtimes still reference driver 3.5.0. Match the Web
+       driver during module builds, including restores of individual providers. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'AethericForge.Runtime.Providers.Knowledge.MongoDb'
+                     Or '$(MSBuildProjectName)' == 'AethericForge.Runtime.Providers.Archive.MongoDb'">
+    <PackageReference Update="MongoDB.Driver">
+      <Version Condition="'%(PackageReference.Version)' == '3.5.0'">3.11.2</Version>
+    </PackageReference>
+  </ItemGroup>
+  <!-- Decisions publishes its asset host separately from the Web shell. -->
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'AdrCampus.Web'">
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+  </ItemGroup>
 </Project>
