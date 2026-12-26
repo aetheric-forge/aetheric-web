@@ -24,8 +24,7 @@ separately.
 
 Every browser page currently uses a general read check. A scoped Reader
 alone cannot open these pages or the unfiltered catalogue. Assign Reader
-separately to writers who need the browser. WorldForge__RequireVisitorGroup
-only affects legacy logging when WorldForge__CompareGrants is enabled.
+separately to writers who need the browser.
 
 ## Rollout
 

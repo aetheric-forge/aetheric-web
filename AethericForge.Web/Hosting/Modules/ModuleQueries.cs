@@ -56,7 +56,7 @@ public static class ModuleQueryHosting
 }
 
 public sealed class ModuleQueryService(ShellNavigation shell, ICampusIdentity campus, IServiceProvider services,
-    IConfiguration configuration, ILogger<ModuleQueryService> logger)
+    ILogger<ModuleQueryService> logger)
     : InstitutionalWorkflow.InstitutionalWorkflowBase
 {
     public override Task<Reply> Discover(Request request, ServerCallContext context) =>
@@ -88,16 +88,14 @@ public sealed class ModuleQueryService(ShellNavigation shell, ICampusIdentity ca
             user.FindFirstValue("azp"), user.FindFirstValue("sid"), request.Correlation), id, ct) ?? throw Denied();
         var roles = RealmRoles.Read(identity);
         bool Catalogue(InstitutionQuery q) => id == "world-forge" && q.Definition.Name == "worlds";
-        bool? reader = null;
+        var reader = false;
         if ((discover || request.Capability == "world-forge.worlds") && module.Queries.Values.Any(Catalogue))
         {
-            reader = await WorldGrantComparison.EvaluateAsync(services, logger, actor.Participant.Id,
-                discover ? "discovery" : "query", "Read", null,
-                configuration.GetValue<bool>("WorldForge:CompareGrants")
-                    ? roles.Contains("campus:world:read", StringComparer.Ordinal) : null, ct);
+            reader = await WorldGrantAuthorization.EvaluateAsync(services, logger, actor.Participant.Id,
+                discover ? "discovery" : "query", "Read", null, ct);
         }
         var available = module.Queries.Values.Where(q => Catalogue(q)
-            ? reader == true : roles.Contains(q.Permission, StringComparer.Ordinal));
+            ? reader : roles.Contains(q.Permission, StringComparer.Ordinal));
         string Name(InstitutionQuery q) => $"{id}.{q.Definition.Name}";
         object result;
         if (discover)

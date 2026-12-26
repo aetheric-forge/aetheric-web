@@ -25,13 +25,6 @@ public static class ForgeAuthorizationExtensions
                 HasAdministratorGroup(context.User) ||
                 IsDevelopmentAdministrator(context.User, developmentAdministrators);
 
-        static bool Member(ClaimsPrincipal user, string group) =>
-            user.HasClaim("groups", group) || user.HasClaim("groups", "/" + group);
-
-        var compareGrants = configuration.GetValue<bool>("WorldForge:CompareGrants");
-        bool LegacyRead(ClaimsPrincipal user) => !configuration.GetValue<bool>("WorldForge:RequireVisitorGroup")
-            || Member(user, "world-visitor") || Member(user, "world-creator") || Member(user, "world-contributor");
-
         services.TryAddScoped<ICampusIdentity>(_ => new CampusIdentity(
             configuration["Campus:Journal"] is { } path && Path.IsPathFullyQualified(path) ? path : null));
         services.AddScoped<IAuthorizationHandler, WorldParticipationHandler>();
@@ -46,11 +39,11 @@ public static class ForgeAuthorizationExtensions
 
         services.AddAuthorizationBuilder()
             .AddPolicy("WorldForge.Read", policy => policy.RequireAuthenticatedUser()
-                .AddRequirements(new WorldParticipationRequirement(compareGrants, "Read", LegacyRead)))
+                .AddRequirements(new WorldParticipationRequirement("Read")))
             .AddPolicy("WorldForge.Create", policy => policy.RequireAuthenticatedUser()
-                .AddRequirements(new WorldParticipationRequirement(compareGrants, "Create", user => Member(user, "world-creator"))))
+                .AddRequirements(new WorldParticipationRequirement("Create")))
             .AddPolicy("WorldForge.Contribute", policy => policy.RequireAuthenticatedUser()
-                .AddRequirements(new WorldParticipationRequirement(compareGrants, "Contribute", user => Member(user, "world-contributor"))))
+                .AddRequirements(new WorldParticipationRequirement("Contribute")))
             .AddPolicy(AdministratorPolicy, policy => policy.RequireAuthenticatedUser().RequireAssertion(Administrator))
             .AddPolicy("WorldForge.Administer", policy => policy.RequireAuthenticatedUser()
                 .RequireAssertion(context => HasAdministratorGroup(context.User)))
@@ -71,13 +64,7 @@ public static class ForgeAuthorizationExtensions
     }
 }
 
-internal sealed class WorldParticipationRequirement(bool compareGrants, string action, Func<ClaimsPrincipal, bool> legacy)
-    : IAuthorizationRequirement
-{
-    public bool CompareGrants { get; } = compareGrants;
-    public string Action { get; } = action;
-    public bool LegacyAllows(ClaimsPrincipal user) => legacy(user);
-}
+internal sealed record WorldParticipationRequirement(string Action) : IAuthorizationRequirement;
 
 internal sealed class Contribution(string world, CancellationToken cancellation)
 {
@@ -93,7 +80,6 @@ internal sealed class WorldParticipationHandler(IServiceProvider services, ICamp
         WorldParticipationRequirement requirement)
     {
         if (context.User.Identity?.IsAuthenticated != true) return;
-        var legacy = requirement.CompareGrants && requirement.LegacyAllows(context.User);
         if (services.GetService<ShellNavigation>() is not { FullCampus: true } shell ||
             !shell.HasModule(HumanOnboarding.Forge)) return;
         var operation = context.Resource as Contribution;
@@ -111,10 +97,10 @@ internal sealed class WorldParticipationHandler(IServiceProvider services, ICamp
             var actor = await campus.ResolveParticipantAsync(authentication, HumanOnboarding.Forge,
                 operation?.Cancellation ?? CancellationToken.None);
             if (actor == null) return;
-            var granted = await WorldGrantComparison.EvaluateAsync(services, logger, actor.Participant.Id, "browser",
-                requirement.Action, world, requirement.CompareGrants ? legacy : null,
+            var granted = await WorldGrantAuthorization.EvaluateAsync(services, logger, actor.Participant.Id, "browser",
+                requirement.Action, world,
                 operation?.Cancellation ?? CancellationToken.None);
-            if (granted != true) return;
+            if (!granted) return;
             if (operation != null) operation.Actor = actor;
             context.Succeed(requirement);
         }

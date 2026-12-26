@@ -27,15 +27,10 @@ public sealed class HumanOnboardingTests : IDisposable
         [new("forge:issuer", "issuer"), new("sub", subject), new("forge:identity-scheme", "OpenIdConnect"),
          new("forge:person-id", person.ToString()), new(ClaimTypes.Name, "Member")], "Cookies"));
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ForgeWritesRequireParticipationAndCurrentGrants(bool compare)
+    [Fact]
+    public async Task ForgeAccessRequiresParticipationAndCurrentGrants()
     {
         var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
-        var log = new ComparisonLog();
-        builder.Logging.AddProvider(log);
-        builder.Configuration["WorldForge:CompareGrants"] = compare.ToString();
         var unavailable = false;
         var canRead = false;
         var canCreate = false;
@@ -68,8 +63,6 @@ public sealed class HumanOnboardingTests : IDisposable
         }
         var creator = Member("world-creator");
         var visitor = Member("/world-visitor");
-        Assert.False(await Can(User(), "Read"));
-        builder.Configuration["WorldForge:RequireVisitorGroup"] = "true";
         Assert.False(await Can(User(), "Read"));
         Assert.False(await Can(visitor, "Read"));
         Assert.False(await Can(creator, "Read"));
@@ -128,16 +121,9 @@ public sealed class HumanOnboardingTests : IDisposable
         Assert.Null(await grant(user, world, default));
         Assert.False(await Can(visitor, "Read"));
         Assert.Equal(beforeSuspension, checks.Count);
-        if (compare)
-        {
-            Assert.NotEmpty(checks);
-            Assert.All(checks, check => Assert.Equal(admission.Id, check.Participant));
-            Assert.Contains((admission.Id, "Contribute", world), checks);
-            Assert.Contains(log.Messages, m => m.Contains("Create grant comparison LegacyAllowed=False GrantAllowed=True"));
-            Assert.Contains(log.Messages, m => m.Contains("Contribute grant comparison LegacyAllowed=True GrantAllowed=False"));
-            Assert.Contains(log.Messages, m => m.Contains("Read grant comparison LegacyAllowed=False GrantAllowed=True"));
-        }
-        else { Assert.Empty(log.Messages); Assert.NotEmpty(checks); }
+        Assert.NotEmpty(checks);
+        Assert.All(checks, check => Assert.Equal(admission.Id, check.Participant));
+        Assert.Contains((admission.Id, "Contribute", world), checks);
     }
 
     private async Task<int> Review(string reference, int revision)
@@ -221,7 +207,6 @@ public sealed class HumanOnboardingTests : IDisposable
     {
         var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
         builder.Configuration["Campus:RequireMemberRole"] = "true";
-        builder.Configuration["WorldForge:CompareGrants"] = "true";
         builder.Services.AddForgeAuthorization(builder.Environment, builder.Configuration);
         await using var app = builder.Build();
         using var scope = app.Services.CreateScope();
