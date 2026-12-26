@@ -37,6 +37,7 @@ public sealed class HumanOnboardingTests : IDisposable
         builder.Logging.AddProvider(log);
         builder.Configuration["WorldForge:CompareGrants"] = compare.ToString();
         var unavailable = false;
+        var canRead = false;
         var canCreate = false;
         string? allowedWorld = null;
         var checks = new List<(Guid Participant, string Action, string? World)>();
@@ -45,7 +46,7 @@ public sealed class HumanOnboardingTests : IDisposable
             {
                 if (unavailable) throw new InvalidOperationException("Grant store offline");
                 checks.Add((participant, action, target));
-                return Task.FromResult(action == "Create" ? canCreate : action == "Contribute" && target == allowedWorld);
+                return Task.FromResult(action == "Read" ? canRead : action == "Create" ? canCreate : action == "Contribute" && target == allowedWorld);
             });
         builder.Configuration["Campus:Journal"] = JournalPath;
         builder.Configuration["Campus:Requests"] = Inbox;
@@ -67,11 +68,11 @@ public sealed class HumanOnboardingTests : IDisposable
         }
         var creator = Member("world-creator");
         var visitor = Member("/world-visitor");
-        Assert.True(await Can(User(), "Read"));
+        Assert.False(await Can(User(), "Read"));
         builder.Configuration["WorldForge:RequireVisitorGroup"] = "true";
         Assert.False(await Can(User(), "Read"));
-        Assert.True(await Can(visitor, "Read"));
-        Assert.True(await Can(creator, "Read"));
+        Assert.False(await Can(visitor, "Read"));
+        Assert.False(await Can(creator, "Read"));
         Assert.False(await Can(creator, "Create"));
         var user = User();
         var id = Guid.NewGuid();
@@ -89,10 +90,15 @@ public sealed class HumanOnboardingTests : IDisposable
         var admission = Assert.Single(queue.Requests).Admission!;
         Assert.Equal(HumanOnboarding.Forge, admission.Institution);
         revision = await Review(pending.PendingReference!, revision);
-        Assert.True(await Can(user, "Read"));
+        Assert.False(await Can(user, "Read"));
         Assert.False(await Can(User(), "Read"));
         Assert.False(await Can(creator, "Create"));
         Assert.Null(await grant(user, world, default));
+        canRead = true;
+        Assert.True(await Can(User(), "Read"));
+        canRead = false;
+        Assert.False(await Can(visitor, "Read"));
+        canRead = true;
         canCreate = true;
         var withoutGroups = User();
         Assert.True(await Can(withoutGroups, "Create"));
@@ -110,6 +116,7 @@ public sealed class HumanOnboardingTests : IDisposable
         canCreate = true;
         allowedWorld = world;
         unavailable = true;
+        Assert.False(await Can(visitor, "Read"));
         Assert.False(await Can(creator, "Create"));
         Assert.Null(await grant(user, world, default));
         unavailable = false;
@@ -119,7 +126,7 @@ public sealed class HumanOnboardingTests : IDisposable
         Assert.False(await Can(creator, "Create"));
         Assert.False((await auth.AuthorizeAsync(user, world, "WorldForge.Contribute")).Succeeded);
         Assert.Null(await grant(user, world, default));
-        Assert.True(await Can(visitor, "Read"));
+        Assert.False(await Can(visitor, "Read"));
         Assert.Equal(beforeSuspension, checks.Count);
         if (compare)
         {
@@ -128,8 +135,7 @@ public sealed class HumanOnboardingTests : IDisposable
             Assert.Contains((admission.Id, "Contribute", world), checks);
             Assert.Contains(log.Messages, m => m.Contains("Create grant comparison LegacyAllowed=False GrantAllowed=True"));
             Assert.Contains(log.Messages, m => m.Contains("Contribute grant comparison LegacyAllowed=True GrantAllowed=False"));
-            Assert.Contains(log.Messages, m => m.Contains("LegacyAllowed=True ActiveParticipant=False"));
-            Assert.Contains(log.Messages, m => m.Contains("LegacyAllowed=False ActiveParticipant=True"));
+            Assert.Contains(log.Messages, m => m.Contains("Read grant comparison LegacyAllowed=False GrantAllowed=True"));
         }
         else { Assert.Empty(log.Messages); Assert.NotEmpty(checks); }
     }

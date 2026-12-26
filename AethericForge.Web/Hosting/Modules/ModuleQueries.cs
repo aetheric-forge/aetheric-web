@@ -87,20 +87,17 @@ public sealed class ModuleQueryService(ShellNavigation shell, ICampusIdentity ca
         var actor = await campus.ResolveParticipantAsync(new(new(issuer.Value, subject.Value),
             user.FindFirstValue("azp"), user.FindFirstValue("sid"), request.Correlation), id, ct) ?? throw Denied();
         var roles = RealmRoles.Read(identity);
-        if (id == "world-forge" && (discover || request.Capability == "world-forge.worlds") &&
-            (configuration.GetValue<bool>("WorldForge:CompareReadParticipation") ||
-             configuration.GetValue<bool>("WorldForge:CompareGrants")) &&
-            module.Queries.Values.Any(q => q.Definition.Name == "worlds" && q.Permission == "campus:world:read"))
+        bool Catalogue(InstitutionQuery q) => id == "world-forge" && q.Definition.Name == "worlds";
+        bool? reader = null;
+        if ((discover || request.Capability == "world-forge.worlds") && module.Queries.Values.Any(Catalogue))
         {
-            if (configuration.GetValue<bool>("WorldForge:CompareGrants"))
-                await WorldGrantComparison.EvaluateAsync(services, logger, actor.Participant.Id,
-                    discover ? "discovery" : "query", "Read", null,
-                    roles.Contains("campus:world:read", StringComparer.Ordinal), ct);
-            // Only reached after active participation has been resolved. Never invoke the query for comparison.
-            logger.LogInformation("World Forge catalogue {Operation} comparison LegacyAllowed={LegacyAllowed} ActiveParticipant={ActiveParticipant}",
-                discover ? "discovery" : "query", roles.Contains("campus:world:read", StringComparer.Ordinal), true);
+            reader = await WorldGrantComparison.EvaluateAsync(services, logger, actor.Participant.Id,
+                discover ? "discovery" : "query", "Read", null,
+                configuration.GetValue<bool>("WorldForge:CompareGrants")
+                    ? roles.Contains("campus:world:read", StringComparer.Ordinal) : null, ct);
         }
-        var available = module.Queries.Values.Where(q => roles.Contains(q.Permission, StringComparer.Ordinal));
+        var available = module.Queries.Values.Where(q => Catalogue(q)
+            ? reader == true : roles.Contains(q.Permission, StringComparer.Ordinal));
         string Name(InstitutionQuery q) => $"{id}.{q.Definition.Name}";
         object result;
         if (discover)
@@ -108,7 +105,7 @@ public sealed class ModuleQueryService(ShellNavigation shell, ICampusIdentity ca
             result = new { capabilities = available.Select(q => new
             {
                 definition = q.Definition with { Name = Name(q) }, institution = id, kind = "query",
-                input = "none", output = q.Output, requires = q.Permission, available = true
+                input = "none", output = q.Output, requires = Catalogue(q) ? "WorldForge.Read" : q.Permission, available = true
             }) };
         }
         else

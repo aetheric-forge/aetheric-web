@@ -55,9 +55,10 @@ public sealed class ModuleQueryTests : IDisposable
         var log = new ComparisonLog();
         builder.Logging.AddProvider(log);
         builder.Configuration["WorldForge:CompareGrants"] = "true";
+        var reader = false;
         builder.Services.AddKeyedSingleton<Func<Guid, string, string?, CancellationToken, Task<bool>>>(
             "WorldForge.Allows", (id, action, world, _) =>
-                Task.FromResult(id == participant && action == "Read" && world == null));
+                Task.FromResult(reader && id == participant && action == "Read" && world == null));
         builder.Configuration["Campus:CompareMemberRole"] = "true";
         builder.Configuration["Campus:RequireMemberRole"] = "true";
         builder.Services.AddForgeAuthorization(builder.Environment, builder.Configuration);
@@ -112,21 +113,22 @@ public sealed class ModuleQueryTests : IDisposable
         await Denied(client.DiscoverAsync(request, Token(group: "/unit/forge-admins")));
         var admin = await client.DiscoverAsync(request, Token(group: "/forge-admins"));
         Assert.Empty(JsonDocument.Parse(admin.ResultJson).RootElement.GetProperty("capabilities").EnumerateArray());
-        var noRead = Token("world-player");
-        var empty = await client.DiscoverAsync(request, noRead);
-        Assert.Empty(JsonDocument.Parse(empty.ResultJson).RootElement.GetProperty("capabilities").EnumerateArray());
-        var token = Token();
+        var token = Token("world-player");
+        var legacy = Token();
+        Assert.DoesNotContain("world-forge.worlds", (await client.DiscoverAsync(request, legacy)).ResultJson);
+        request.Capability = "world-forge.worlds";
+        await Denied(client.QueryAsync(request, legacy));
+        request.Capability = "";
+        reader = true;
         var discovery = await client.DiscoverAsync(request, token);
         Assert.Contains("world-forge.worlds", discovery.ResultJson);
+        Assert.Contains("WorldForge.Read", discovery.ResultJson);
         Assert.Null(seen);
         request.Capability = "world-forge.worlds";
-        await Denied(client.QueryAsync(request, noRead));
-        Assert.Null(seen);
-        Assert.Contains(log.Messages, m => m.Contains("query Read grant comparison LegacyAllowed=False GrantAllowed=True"));
-        Assert.Contains(log.Messages, m => m.Contains("discovery Read grant comparison LegacyAllowed=False GrantAllowed=True"));
-        Assert.Contains(log.Messages, m => m.Contains("query comparison LegacyAllowed=False ActiveParticipant=True"));
         await Denied(client.ExecuteAsync(request, token));
         var reply = await client.QueryAsync(request, token);
+        Assert.Contains(log.Messages, m => m.Contains("query Read grant comparison LegacyAllowed=False GrantAllowed=True"));
+        Assert.Contains(log.Messages, m => m.Contains("discovery Read grant comparison LegacyAllowed=False GrantAllowed=True"));
         Assert.Contains("Istren", reply.ResultJson);
         Assert.Equal(request.Correlation, reply.Correlation);
         Assert.Equal(principal, seen!.PrincipalId);
@@ -135,6 +137,9 @@ public sealed class ModuleQueryTests : IDisposable
         request.Capability = "game-room.worlds";
         await Denied(client.QueryAsync(request, token));
         request.Capability = "world-forge.worlds";
+        reader = false;
+        await Denied(client.QueryAsync(request, token));
+        reader = true;
         enabled.Clear();
         await Denied(client.QueryAsync(request, token));
         enabled.Add(Institution);
