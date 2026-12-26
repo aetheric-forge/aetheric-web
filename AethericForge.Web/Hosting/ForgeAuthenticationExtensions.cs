@@ -21,6 +21,7 @@ public static class ForgeAuthenticationExtensions
         IConfiguration configuration, bool registerCampusIdentity = true, bool registerModuleIdentity = false)
     {
         var requireMember = registerCampusIdentity && configuration.GetValue<bool>("Campus:RequireMemberRole");
+        var compareMember = registerCampusIdentity && configuration.GetValue<bool>("Campus:CompareMemberRole");
         const string entryVerified = "Campus.MemberVerified";
         var keycloakSection = InstitutionServiceConfiguration.Resolve(configuration, "Registry", "Keycloak").GetRequiredSection("Keycloak");
         var authority = keycloakSection["Authority"];
@@ -76,16 +77,20 @@ public static class ForgeAuthenticationExtensions
                     options.UseTokenLifetime = requireMember;
                     options.Events.OnTokenValidated = async context =>
                     {
-                        if (requireMember)
+                        if (requireMember || compareMember)
                         {
-                            if (context.Principal?.Identities.ToArray() is not [var identity] ||
-                                !RealmRoles.Read(identity).Contains("campus-member", StringComparer.Ordinal))
+                            var member = context.Principal?.Identities.ToArray() is [var identity] &&
+                                RealmRoles.Read(identity).Contains("campus-member", StringComparer.Ordinal);
+                            if (!member && compareMember)
+                                context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()
+                                    .CreateLogger("Campus.Entry").LogWarning("Campus sign-in without campus-member");
+                            if (!member && requireMember)
                             {
                                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                                 context.HandleResponse();
                                 return;
                             }
-                            context.Properties!.Items[entryVerified] = "true";
+                            if (requireMember) context.Properties!.Items[entryVerified] = "true";
                         }
                         await RegisterPrincipalAsync(context);
                     };

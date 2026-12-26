@@ -84,27 +84,29 @@ public class PublicAuthenticationTests
 
     [Theory]
     [InlineData("campus-member", true)]
+    [InlineData("campus:identity:read", false, false)]
     [InlineData("campus:identity:read", false)]
     [InlineData("Campus-Member", false)]
     [InlineData("/campus-member", false)]
-    public async Task Campus_entry_checks_the_validated_realm_role_before_registration(string role, bool member)
+    public async Task Campus_entry_checks_the_validated_realm_role_before_registration(string role, bool member, bool enforce = true)
     {
         var configuration = Configuration();
-        configuration["Campus:RequireMemberRole"] = "true";
+        configuration["Campus:RequireMemberRole"] = enforce.ToString();
+        configuration["Campus:CompareMemberRole"] = "true";
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddForgeCampusAuthentication(configuration);
         using var provider = services.BuildServiceProvider();
         var options = provider.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get("OpenIdConnect");
-        Assert.True(options.UseTokenLifetime);
+        Assert.Equal(enforce, options.UseTokenLifetime);
         var principal = new ClaimsPrincipal(new ClaimsIdentity([
             new Claim("groups", "/campus-member"),
             new Claim("realm_access", System.Text.Json.JsonSerializer.Serialize(new { roles = new[] { role } }), "JSON")
         ], "oidc"));
-        var context = new TokenValidatedContext(new DefaultHttpContext(),
+        var context = new TokenValidatedContext(new DefaultHttpContext { RequestServices = provider },
             new AuthenticationScheme("oidc", "oidc", typeof(OpenIdConnectHandler)), options, principal, new AuthenticationProperties());
         await options.Events.OnTokenValidated(context);
-        if (member)
+        if (member || !enforce)
         {
             // The next registration check still requires the access token.
             Assert.Contains("access token", context.Result?.Failure?.Message);
@@ -116,11 +118,11 @@ public class PublicAuthenticationTests
         }
 
         var cookies = provider.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get("Cookies");
-        Assert.False(cookies.SlidingExpiration);
+        Assert.Equal(!enforce, cookies.SlidingExpiration);
         var old = new CookieValidatePrincipalContext(new DefaultHttpContext(),
             new AuthenticationScheme("Cookies", null, typeof(CookieAuthenticationHandler)), cookies,
             new AuthenticationTicket(principal, "Cookies"));
         await cookies.Events.ValidatePrincipal(old);
-        Assert.Null(old.Principal);
+        Assert.Equal(enforce, old.Principal is null);
     }
 }

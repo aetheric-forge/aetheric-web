@@ -36,3 +36,24 @@ institutional participation per operation. Public-only sign-in is unchanged.
 Test both a member and an identity-only caller through each audience.
 Membership alone must never enable a query. If a mapper loses the role,
 pause rollout and reconcile removals before reverting both switches.
+
+### Comparing decisions before activation
+
+Leave enforcement disabled and set `Campus__CompareMemberRole=true` in Web
+and MCP. The Campus.Entry category warns on full browser sign-in without
+the role and on bearer requests that have identity read but lack membership.
+These checks measure token claims. They cannot enumerate dormant users.
+
+Set `WorldForge__CompareReadParticipation=true` on Web to compare the
+current browser read policy with active participation. This covers every
+page protected by WorldForge.Read, including details and Genesis. A browser
+read includes more data than the MCP summary. Review each surface separately.
+For MCP, only active participants reach the catalogue comparison. Discovery
+and direct queries log the existing read permission and participation
+without invoking the handler for comparison. Earlier denials stay in place.
+
+Both comparisons default off. Inspect structured LegacyAllowed and
+ActiveParticipant values at Information level. A mismatch indicates a
+potential gain or loss. Investigate unavailable checks separately. No user
+IDs, tokens or catalogue data are included in comparison messages. These
+observations do not assign roles or change catalogue authorization.

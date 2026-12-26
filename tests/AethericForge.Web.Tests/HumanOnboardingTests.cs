@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Security.Claims;
 using System.Text.Json;
 using Aetheric.Campus.Admin;
@@ -26,10 +27,15 @@ public sealed class HumanOnboardingTests : IDisposable
         [new("forge:issuer", "issuer"), new("sub", subject), new("forge:identity-scheme", "OpenIdConnect"),
          new("forge:person-id", person.ToString()), new(ClaimTypes.Name, "Member")], "Cookies"));
 
-    [Fact]
-    public async Task ForgeRequiresIndependentAdmissionAndConfiguredGroup()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ForgeRequiresIndependentAdmissionAndConfiguredGroup(bool compare)
     {
         var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
+        var log = new ComparisonLog();
+        builder.Logging.AddProvider(log);
+        builder.Configuration["WorldForge:CompareReadParticipation"] = compare.ToString();
         builder.Configuration["Campus:Journal"] = JournalPath;
         builder.Configuration["Campus:Requests"] = Inbox;
         builder.Services.AddSingleton(new ShellNavigation(true, new HashSet<string> { "external-relations", "world-forge" }));
@@ -74,6 +80,7 @@ public sealed class HumanOnboardingTests : IDisposable
         revision = await Review(pending.PendingReference!, revision);
         Assert.True(await Can(creator, "Create"));
         Assert.True(await Can(user, "Read"));
+        Assert.False(await Can(User(), "Read"));
         Assert.False(await Can(user, "Create"));
         Assert.False(await Can(visitor, "Create"));
         Assert.Null(await grant(creator, world, default));
@@ -87,6 +94,13 @@ public sealed class HumanOnboardingTests : IDisposable
         Assert.False(await Can(creator, "Create"));
         Assert.False((await auth.AuthorizeAsync(user, world, "WorldForge.Contribute")).Succeeded);
         Assert.Null(await grant(user, world, default));
+        Assert.True(await Can(visitor, "Read"));
+        if (compare)
+        {
+            Assert.Contains(log.Messages, m => m.Contains("LegacyAllowed=True ActiveParticipant=False"));
+            Assert.Contains(log.Messages, m => m.Contains("LegacyAllowed=False ActiveParticipant=True"));
+        }
+        else Assert.Empty(log.Messages);
     }
 
     private async Task<int> Review(string reference, int revision)

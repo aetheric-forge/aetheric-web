@@ -28,6 +28,9 @@ public static class ForgeAuthorizationExtensions
         static bool Member(ClaimsPrincipal user, string group) =>
             user.HasClaim("groups", group) || user.HasClaim("groups", "/" + group);
 
+        bool LegacyRead(ClaimsPrincipal user) => !configuration.GetValue<bool>("WorldForge:RequireVisitorGroup")
+            || Member(user, "world-visitor") || Member(user, "world-creator") || Member(user, "world-contributor");
+
         services.TryAddScoped<ICampusIdentity>(_ => new CampusIdentity(
             configuration["Campus:Journal"] is { } path && Path.IsPathFullyQualified(path) ? path : null));
         services.AddScoped<IAuthorizationHandler, WorldParticipationHandler>();
@@ -41,10 +44,14 @@ public static class ForgeAuthorizationExtensions
             });
 
         services.AddAuthorizationBuilder()
-            .AddPolicy("WorldForge.Read", policy => policy.RequireAuthenticatedUser()
-                .RequireAssertion(context => !configuration.GetValue<bool>("WorldForge:RequireVisitorGroup")
-                    || Member(context.User, "world-visitor") || Member(context.User, "world-creator")
-                    || Member(context.User, "world-contributor")))
+            .AddPolicy("WorldForge.Read", policy =>
+            {
+                policy.RequireAuthenticatedUser();
+                if (configuration.GetValue<bool>("WorldForge:CompareReadParticipation"))
+                    policy.AddRequirements(new WorldParticipationRequirement(LegacyRead));
+                else
+                    policy.RequireAssertion(context => LegacyRead(context.User));
+            })
             .AddPolicy("WorldForge.Create", policy => policy.RequireAuthenticatedUser()
                 .RequireAssertion(context => Member(context.User, "world-creator"))
                 .AddRequirements(new WorldParticipationRequirement()))
@@ -72,7 +79,10 @@ public static class ForgeAuthorizationExtensions
     }
 }
 
-internal sealed class WorldParticipationRequirement : IAuthorizationRequirement;
+internal sealed class WorldParticipationRequirement(Func<ClaimsPrincipal, bool>? compareRead = null) : IAuthorizationRequirement
+{
+    public Func<ClaimsPrincipal, bool>? CompareRead { get; } = compareRead;
+}
 
 internal sealed class Contribution(string world, CancellationToken cancellation)
 {
@@ -87,8 +97,10 @@ internal sealed class WorldParticipationHandler(IServiceProvider services, ICamp
     protected override async Task HandleRequirementAsync(AuthorizationHandlerContext context,
         WorldParticipationRequirement requirement)
     {
-        if (context.User.Identity?.IsAuthenticated != true ||
-            services.GetService<ShellNavigation>() is not { FullCampus: true } shell ||
+        if (context.User.Identity?.IsAuthenticated != true) return;
+        var legacy = requirement.CompareRead?.Invoke(context.User);
+        if (legacy == true) context.Succeed(requirement);
+        if (services.GetService<ShellNavigation>() is not { FullCampus: true } shell ||
             !shell.HasModule(HumanOnboarding.Forge)) return;
         var operation = context.Resource as Contribution;
         try
@@ -98,9 +110,19 @@ internal sealed class WorldParticipationHandler(IServiceProvider services, ICamp
                 context.User.FindFirstValue("sid"), System.Diagnostics.Activity.Current?.Id ?? Guid.NewGuid().ToString());
             var actor = await campus.ResolveParticipantAsync(authentication, HumanOnboarding.Forge,
                 operation?.Cancellation ?? CancellationToken.None);
+            if (legacy.HasValue)
+            {
+                logger.LogInformation("WorldForge.Read browser comparison LegacyAllowed={LegacyAllowed} ActiveParticipant={ActiveParticipant}",
+                    legacy.Value, actor != null);
+                return;
+            }
             if (actor == null) return;
             if (operation != null) operation.Actor = actor;
             context.Succeed(requirement);
+        }
+        catch (Exception) when (legacy.HasValue)
+        {
+            logger.LogWarning("WorldForge.Read browser comparison unavailable LegacyAllowed={LegacyAllowed}", legacy.Value);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
