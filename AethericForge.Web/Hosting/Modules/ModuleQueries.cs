@@ -33,10 +33,13 @@ public static class ModuleQueryHosting
                 ValidateIssuerSigningKey = true, ClockSkew = TimeSpan.Zero
             };
         });
+        var requireMember = configuration.GetValue<bool>("Campus:RequireMemberRole");
         services.AddAuthorizationBuilder().AddPolicy(Scheme, policy => policy
             .AddAuthenticationSchemes(Scheme).RequireAuthenticatedUser()
             .RequireAssertion(c => c.User.Identities.ToArray() is [var identity] &&
-                RealmRoles.Read(identity).Contains("campus:identity:read", StringComparer.Ordinal)));
+                RealmRoles.Read(identity) is var roles &&
+                roles.Contains("campus:identity:read", StringComparer.Ordinal) &&
+                (!requireMember || roles.Contains("campus-member", StringComparer.Ordinal))));
     }
 
     public static void MapModuleQueries(this WebApplication app) =>

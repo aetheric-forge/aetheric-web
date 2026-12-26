@@ -14,3 +14,25 @@ Use the same fresh client token through MCP for each step. Never copy the token 
 4. Check existing Governance and External Relations discovery with their authorized principals. Verify a participant in another institution alone cannot discover World Forge data.
 
 A successful catalogue query confirms read access only. Editing, founding and Game Room actions are outside this pilot. Game Room is a capability of World Forge. Future campaign operations remain in the world-forge namespace and must check campaign assignments before revealing any private data.
+
+## Staging the Campus entry role
+
+Set `Campus__RequireMemberRole=true` on both full Web and Campus MCP and
+restart them together only after reviewing the Infrastructure campus-entry
+inventory. The default is off. Verify the exact `campus-member` role in
+`realm_access.roles` on the validated browser **ID token** and both bearer
+audiences. Configure the browser mapper before enabling. A groups claim
+alone cannot satisfy entry. Preserve the existing group mapper and operation
+permissions during migration.
+
+Full Campus sign-in returns 403 before registration for a missing role.
+Existing unverified cookies require fresh sign-in. Verified tickets use
+the ID token lifetime without sliding renewal. Restart all instances to
+close existing interactive circuits. Already issued credentials can retain
+membership until expiry and open circuits can outlive the cookie. For urgent
+removal revoke sessions and close affected circuits. Continue checking
+institutional participation per operation. Public-only sign-in is unchanged.
+
+Test both a member and an identity-only caller through each audience.
+Membership alone must never enable a query. If a mapper loses the role,
+pause rollout and reconcile removals before reverting both switches.

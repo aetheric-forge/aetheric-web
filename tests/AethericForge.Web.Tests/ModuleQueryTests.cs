@@ -51,6 +51,7 @@ public sealed class ModuleQueryTests : IDisposable
         builder.Configuration["Registry:Keycloak:ClientId"] = "fixture";
         builder.Configuration["Registry:Keycloak:ClientSecret"] = "fixture";
         builder.Configuration["Campus:Journal"] = Path.Combine(root.FullName, "participation.json");
+        builder.Configuration["Campus:RequireMemberRole"] = "true";
         builder.Services.AddForgeAuthorization(builder.Environment, builder.Configuration);
         builder.Services.AddModuleQueries(builder.Configuration);
         var enabled = new HashSet<string> { Institution };
@@ -76,7 +77,7 @@ public sealed class ModuleQueryTests : IDisposable
         using var channel = GrpcChannel.ForAddress("https://localhost",
             new GrpcChannelOptions { HttpHandler = app.GetTestServer().CreateHandler() });
         var client = new InstitutionalWorkflow.InstitutionalWorkflowClient(channel);
-        Metadata Token(string role = Read, string audience = "campus-institutions")
+        Metadata Token(string role = Read, string audience = "campus-institutions", string member = "campus-member")
         {
             var jwt = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
             {
@@ -85,7 +86,7 @@ public sealed class ModuleQueryTests : IDisposable
                 Claims = new Dictionary<string, object>
                 {
                     ["sub"] = "subject", ["azp"] = "fixture",
-                    ["realm_access"] = new Dictionary<string, object> { ["roles"] = new[] { "campus:identity:read", role } }
+                    ["realm_access"] = new Dictionary<string, object> { ["roles"] = new[] { "campus:identity:read", role, member } }
                 }
             });
             return new Metadata { { "authorization", "Bearer " + jwt } };
@@ -97,6 +98,7 @@ public sealed class ModuleQueryTests : IDisposable
             Assert.Equal(code, error.StatusCode);
         }
         await Denied(client.DiscoverAsync(request, Token(audience: "other")), StatusCode.Unauthenticated);
+        await Denied(client.DiscoverAsync(request, Token(member: "campus-members")));
         var noRead = Token("world-player");
         var empty = await client.DiscoverAsync(request, noRead);
         Assert.Empty(JsonDocument.Parse(empty.ResultJson).RootElement.GetProperty("capabilities").EnumerateArray());

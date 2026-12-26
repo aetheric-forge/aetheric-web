@@ -20,6 +20,8 @@ public static class ForgeAuthenticationExtensions
         this IServiceCollection services,
         IConfiguration configuration, bool registerCampusIdentity = true, bool registerModuleIdentity = false)
     {
+        var requireMember = registerCampusIdentity && configuration.GetValue<bool>("Campus:RequireMemberRole");
+        const string entryVerified = "Campus.MemberVerified";
         var keycloakSection = InstitutionServiceConfiguration.Resolve(configuration, "Registry", "Keycloak").GetRequiredSection("Keycloak");
         var authority = keycloakSection["Authority"];
         var realm = keycloakSection["Realm"];
@@ -37,7 +39,15 @@ public static class ForgeAuthenticationExtensions
                 options.Cookie.SameSite = SameSiteMode.Lax;
                 options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
                 options.LoginPath = "/account/login";
-                options.SlidingExpiration = true;
+                options.SlidingExpiration = !requireMember;
+                if (requireMember)
+                    options.Events.OnValidatePrincipal = context =>
+                    {
+                        // Pre-migration cookies must reauthenticate against the ID token gate.
+                        if (!context.Properties.Items.ContainsKey(entryVerified))
+                            context.RejectPrincipal();
+                        return Task.CompletedTask;
+                    };
             })
             .AddOpenIdConnect(options =>
             {
@@ -62,7 +72,24 @@ public static class ForgeAuthenticationExtensions
                     RoleClaimType = ClaimTypes.Role
                 };
                 if (registerCampusIdentity)
-                    options.Events.OnTokenValidated = RegisterPrincipalAsync;
+                {
+                    options.UseTokenLifetime = requireMember;
+                    options.Events.OnTokenValidated = async context =>
+                    {
+                        if (requireMember)
+                        {
+                            if (context.Principal?.Identities.ToArray() is not [var identity] ||
+                                !RealmRoles.Read(identity).Contains("campus-member", StringComparer.Ordinal))
+                            {
+                                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                                context.HandleResponse();
+                                return;
+                            }
+                            context.Properties!.Items[entryVerified] = "true";
+                        }
+                        await RegisterPrincipalAsync(context);
+                    };
+                }
                 else if (registerModuleIdentity)
                     options.Events.OnTokenValidated = RegisterModulePrincipalAsync;
             });
