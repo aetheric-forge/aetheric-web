@@ -52,9 +52,6 @@ public sealed class ModuleQueryTests : IDisposable
         builder.Configuration["Registry:Keycloak:ClientId"] = "fixture";
         builder.Configuration["Registry:Keycloak:ClientSecret"] = "fixture";
         builder.Configuration["Campus:Journal"] = Path.Combine(root.FullName, "participation.json");
-        var log = new ComparisonLog();
-        builder.Logging.AddProvider(log);
-        builder.Configuration["WorldForge:CompareGrants"] = "true";
         var reader = false;
         builder.Services.AddKeyedSingleton<Func<Guid, string, string?, CancellationToken, Task<bool>>>(
             "WorldForge.Allows", (id, action, world, _) =>
@@ -127,8 +124,6 @@ public sealed class ModuleQueryTests : IDisposable
         request.Capability = "world-forge.worlds";
         await Denied(client.ExecuteAsync(request, token));
         var reply = await client.QueryAsync(request, token);
-        Assert.Contains(log.Messages, m => m.Contains("query Read grant comparison LegacyAllowed=False GrantAllowed=True"));
-        Assert.Contains(log.Messages, m => m.Contains("discovery Read grant comparison LegacyAllowed=False GrantAllowed=True"));
         Assert.Contains("Istren", reply.ResultJson);
         Assert.Equal(request.Correlation, reply.Correlation);
         Assert.Equal(principal, seen!.PrincipalId);

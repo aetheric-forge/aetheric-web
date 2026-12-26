@@ -71,7 +71,3 @@ on every browser authorization, catalogue discovery and direct query.
 Discovery reports WorldForge.Read as the requirement. Missing or unavailable
 grants hide the catalogue and deny direct queries. The module's historical
 campus:world:read metadata does not grant access.
-
-WorldForge__CompareGrants optionally logs legacy and current decisions.
-It never enables access. After role retirement, legacy decisions may diverge
-by design. Disable comparison once verification is complete.
