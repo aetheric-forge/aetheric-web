@@ -4,7 +4,7 @@ The full Campus host reuses the Human Principal journal and existing admission w
 
 ## Permissions
 
-Founding and editing each require current World Forge participation and
+Reading, founding and editing each require current World Forge participation and
 a separate grant assigned through Admin. Campus resolves the authenticated
 principal and sends the participant ID to the pinned module on every check.
 
@@ -12,26 +12,26 @@ principal and sends the participant ID to the pinned module on every check.
 | --- | --- |
 | Found a world | Creator covering the institution |
 | Edit Genesis | Contributor for the target world or all worlds |
-| Read browser pages | Authenticated visitor by default |
-| Read the MCP catalogue | Active participation and the existing catalogue permission |
+| Read browser pages | Institution-wide Reader |
+| Read the MCP catalogue | Institution-wide Reader |
 
 The host checks founding at navigation and submission. The Genesis write
 callback returns the resolved principal ID for attribution only on success.
 A missing module, invalid world ID, failed lookup or unavailable journal
-denies writes. Neither an old token nor root administration substitutes for
+denies access. Neither an old token nor root administration substitutes for
 a grant. Revocations apply on the next check. Revoke overlapping grants
 separately.
 
-The optional WorldForge__RequireVisitorGroup setting still restricts
-browser reads to world-visitor, world-creator or world-contributor.
-Keep those group mappings while required by visitor policy. The
-WorldForge__CompareGrants flag controls comparisons only.
+Every browser page currently uses a general read check. A scoped Reader
+alone cannot open these pages or the unfiltered catalogue. Assign Reader
+separately to writers who need the browser. WorldForge__RequireVisitorGroup
+only affects legacy logging when WorldForge__CompareGrants is enabled.
 
 ## Rollout
 
 Deploy with the grant provider from World Forge 0bb630d or a compatible
 successor. Confirm current assignments before deployment. After rollout,
-test a permitted writer and a participant without the grant. If rollback
+test a permitted reader and writer and a participant without the grant. If rollback
 is needed, reconcile changes and revocations before restoring an older
 host that trusts group claims. Keep writes closed if that would restore
 revoked access.
