@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Aetheric.Campus.Admin;
@@ -51,6 +52,14 @@ public sealed class ModuleQueryTests : IDisposable
         builder.Configuration["Registry:Keycloak:ClientId"] = "fixture";
         builder.Configuration["Registry:Keycloak:ClientSecret"] = "fixture";
         builder.Configuration["Campus:Journal"] = Path.Combine(root.FullName, "participation.json");
+        var log = new ComparisonLog();
+        builder.Logging.AddProvider(log);
+        builder.Configuration["WorldForge:CompareGrants"] = "true";
+        builder.Services.AddKeyedSingleton<Func<Guid, string, string?, CancellationToken, Task<bool>>>(
+            "WorldForge.Allows", (id, action, world, _) =>
+                Task.FromResult(id == participant && action == "Read" && world == null));
+        builder.Configuration["Campus:CompareMemberRole"] = "true";
+        builder.Configuration["Campus:RequireMemberRole"] = "true";
         builder.Services.AddForgeAuthorization(builder.Environment, builder.Configuration);
         builder.Services.AddModuleQueries(builder.Configuration);
         var enabled = new HashSet<string> { Institution };
@@ -76,7 +85,7 @@ public sealed class ModuleQueryTests : IDisposable
         using var channel = GrpcChannel.ForAddress("https://localhost",
             new GrpcChannelOptions { HttpHandler = app.GetTestServer().CreateHandler() });
         var client = new InstitutionalWorkflow.InstitutionalWorkflowClient(channel);
-        Metadata Token(string role = Read, string audience = "campus-institutions")
+        Metadata Token(string role = Read, string audience = "campus-institutions", string member = "campus-member", string? group = null)
         {
             var jwt = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
             {
@@ -85,7 +94,9 @@ public sealed class ModuleQueryTests : IDisposable
                 Claims = new Dictionary<string, object>
                 {
                     ["sub"] = "subject", ["azp"] = "fixture",
-                    ["realm_access"] = new Dictionary<string, object> { ["roles"] = new[] { "campus:identity:read", role } }
+                    ["groups"] = new[] { group ?? "/test" },
+                    ["realm_access"] = new Dictionary<string, object> { ["roles"] = group == null
+                        ? new[] { "campus:identity:read", role, member } : Array.Empty<string>() }
                 }
             });
             return new Metadata { { "authorization", "Bearer " + jwt } };
@@ -97,6 +108,10 @@ public sealed class ModuleQueryTests : IDisposable
             Assert.Equal(code, error.StatusCode);
         }
         await Denied(client.DiscoverAsync(request, Token(audience: "other")), StatusCode.Unauthenticated);
+        await Denied(client.DiscoverAsync(request, Token(member: "campus-members")));
+        await Denied(client.DiscoverAsync(request, Token(group: "/unit/forge-admins")));
+        var admin = await client.DiscoverAsync(request, Token(group: "/forge-admins"));
+        Assert.Empty(JsonDocument.Parse(admin.ResultJson).RootElement.GetProperty("capabilities").EnumerateArray());
         var noRead = Token("world-player");
         var empty = await client.DiscoverAsync(request, noRead);
         Assert.Empty(JsonDocument.Parse(empty.ResultJson).RootElement.GetProperty("capabilities").EnumerateArray());
@@ -106,6 +121,10 @@ public sealed class ModuleQueryTests : IDisposable
         Assert.Null(seen);
         request.Capability = "world-forge.worlds";
         await Denied(client.QueryAsync(request, noRead));
+        Assert.Null(seen);
+        Assert.Contains(log.Messages, m => m.Contains("query Read grant comparison LegacyAllowed=False GrantAllowed=True"));
+        Assert.Contains(log.Messages, m => m.Contains("discovery Read grant comparison LegacyAllowed=False GrantAllowed=True"));
+        Assert.Contains(log.Messages, m => m.Contains("query comparison LegacyAllowed=False ActiveParticipant=True"));
         await Denied(client.ExecuteAsync(request, token));
         var reply = await client.QueryAsync(request, token);
         Assert.Contains("Istren", reply.ResultJson);
