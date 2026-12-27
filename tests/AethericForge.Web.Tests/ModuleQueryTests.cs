@@ -25,7 +25,7 @@ using static AethericForge.Runtime.Abstractions.Interfaces.Identity.Lifecycle.Id
 
 namespace AethericForge.Web.Tests;
 
-public sealed class ModuleQueryTests : IDisposable
+public sealed partial class ModuleQueryTests : IDisposable
 {
     readonly DirectoryInfo root = Directory.CreateTempSubdirectory();
     const string Issuer = "https://issuer.example/realms/test";
@@ -38,31 +38,8 @@ public sealed class ModuleQueryTests : IDisposable
     [InlineData(PrincipalKind.Human)]
     public async Task DiscoveryAndQueryEnforceTheSameActorAndPermission(PrincipalKind kind)
     {
-        var human = Guid.NewGuid();
-        var sponsor = Guid.NewGuid();
-        var principal = Guid.NewGuid();
-        var participant = Guid.NewGuid();
-        var revision = await Administration.ApplyAsync(root.FullName, 0, [
-            new RegisterPrincipal(human, PrincipalKind.Human),
-            new Admit(sponsor, human, Institution, "Sponsor", "", null, null),
-            new RegisterPrincipal(principal, kind), new BindIdentity(principal, new(Issuer, "subject")),
-            new Admit(participant, principal, Institution, "Member", "", kind == PrincipalKind.Agentic ? sponsor : null, null)
-        ], default);
-
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
-        builder.Configuration["Registry:Keycloak:Authority"] = "https://issuer.example";
-        builder.Configuration["Registry:Keycloak:Realm"] = "test";
-        builder.Configuration["Registry:Keycloak:ClientId"] = "fixture";
-        builder.Configuration["Registry:Keycloak:ClientSecret"] = "fixture";
-        builder.Configuration["Campus:Journal"] = Path.Combine(root.FullName, "participation.json");
+        var (builder, principal, participant, revision, enabled) = await Setup(kind);
         var reader = false;
-        builder.Configuration["Campus:CompareMemberRole"] = "true";
-        builder.Configuration["Campus:RequireMemberRole"] = "true";
-        builder.Services.AddForgeAuthorization(builder.Environment, builder.Configuration);
-        builder.Services.AddModuleQueries(builder.Configuration);
-        var enabled = new HashSet<string> { Institution };
-        builder.Services.AddSingleton(new ShellNavigation(true, enabled));
         QueryActor? seen = null;
         var calls = 0;
         var grants = new HashSet<(Guid, string, string)>();
@@ -262,5 +239,35 @@ public sealed class ModuleQueryTests : IDisposable
         Assert.Equal("FailedPrecondition", (await Call("save", payload, true)).GetProperty("error").GetString());
         Assert.Equal(5, calls);
         await Denied(client.QueryAsync(request, token), StatusCode.FailedPrecondition);
+    }
+
+    private async Task<(WebApplicationBuilder Builder, Guid Principal, Guid Participant, int Revision,
+        HashSet<string> Enabled)> Setup(PrincipalKind kind)
+    {
+        var human = Guid.NewGuid();
+        var sponsor = Guid.NewGuid();
+        var principal = Guid.NewGuid();
+        var participant = Guid.NewGuid();
+        var revision = await Administration.ApplyAsync(root.FullName, 0, [
+            new RegisterPrincipal(human, PrincipalKind.Human),
+            new Admit(sponsor, human, Institution, "Sponsor", "", null, null),
+            new RegisterPrincipal(principal, kind), new BindIdentity(principal, new(Issuer, "subject")),
+            new Admit(participant, principal, Institution, "Member", "", kind == PrincipalKind.Agentic ? sponsor : null, null)
+        ], default);
+
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Configuration["Registry:Keycloak:Authority"] = "https://issuer.example";
+        builder.Configuration["Registry:Keycloak:Realm"] = "test";
+        builder.Configuration["Registry:Keycloak:ClientId"] = "fixture";
+        builder.Configuration["Registry:Keycloak:ClientSecret"] = "fixture";
+        builder.Configuration["Campus:Journal"] = Path.Combine(root.FullName, "participation.json");
+        builder.Configuration["Campus:CompareMemberRole"] = "true";
+        builder.Configuration["Campus:RequireMemberRole"] = "true";
+        builder.Services.AddForgeAuthorization(builder.Environment, builder.Configuration);
+        builder.Services.AddModuleQueries(builder.Configuration);
+        var enabled = new HashSet<string> { Institution };
+        builder.Services.AddSingleton(new ShellNavigation(true, enabled));
+        return (builder, principal, participant, revision, enabled);
     }
 }

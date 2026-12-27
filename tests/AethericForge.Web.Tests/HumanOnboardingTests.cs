@@ -1,3 +1,4 @@
+using AethericForge.Runtime.Institutions.Abstractions.Primitives;
 using Microsoft.Extensions.Logging;
 using System.Security.Claims;
 using System.Text.Json;
@@ -32,6 +33,7 @@ public sealed class HumanOnboardingTests : IDisposable
     {
         var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
         var unavailable = false;
+        string? scoped = null;
         var canRead = false;
         var canCreate = false;
         string? allowedWorld = null;
@@ -41,7 +43,8 @@ public sealed class HumanOnboardingTests : IDisposable
             {
                 if (unavailable) throw new InvalidOperationException("Grant store offline");
                 checks.Add((participant, action, target));
-                return Task.FromResult(action == "Read" ? canRead : action == "Create" ? canCreate : action == "Contribute" && target == allowedWorld);
+                return Task.FromResult(action == "Browse" ? canRead || scoped != null :
+                    action == "Read" ? canRead || (scoped != null && scoped == target) : action == "Create" ? canCreate : action == "Contribute" && target == allowedWorld);
             });
         builder.Configuration["Campus:Journal"] = JournalPath;
         builder.Configuration["Campus:Requests"] = Inbox;
@@ -87,7 +90,21 @@ public sealed class HumanOnboardingTests : IDisposable
         Assert.False(await Can(User(), "Read"));
         Assert.False(await Can(creator, "Create"));
         Assert.Null(await grant(user, world, default));
+        var resolve = scope.ServiceProvider.GetRequiredKeyedService<Func<ClaimsPrincipal, CancellationToken, Task<QueryActor>>>(
+            "WorldForge.Caller");
+        var caller = await resolve(user, default);
+        Assert.Equal((id, admission.Id, "issuer", "human"), (caller.PrincipalId, caller.ParticipantId, caller.Issuer, caller.Subject));
+        scoped = world;
+        Assert.True(await Can(user, "Browse"));
+        Assert.False(await Can(user, "Read"));
+        Assert.True((await auth.AuthorizeAsync(user, world, "WorldForge.Read")).Succeeded);
+        Assert.False((await auth.AuthorizeAsync(user, Guid.NewGuid().ToString("N"), "WorldForge.Read")).Succeeded);
+        canCreate = true;
+        Assert.False(await Can(user, "Found"));
+        scoped = null;
+        Assert.False(await Can(user, "Browse"));
         canRead = true;
+        Assert.True(await Can(user, "Found"));
         Assert.True(await Can(User(), "Read"));
         canRead = false;
         Assert.False(await Can(visitor, "Read"));
@@ -120,6 +137,7 @@ public sealed class HumanOnboardingTests : IDisposable
         Assert.False((await auth.AuthorizeAsync(user, world, "WorldForge.Contribute")).Succeeded);
         Assert.Null(await grant(user, world, default));
         Assert.False(await Can(visitor, "Read"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => resolve(user, default));
         Assert.Equal(beforeSuspension, checks.Count);
         Assert.NotEmpty(checks);
         Assert.All(checks, check => Assert.Equal(admission.Id, check.Participant));

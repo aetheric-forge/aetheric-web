@@ -10,25 +10,34 @@ principal and sends the participant ID to the pinned module on every check.
 
 | Operation | Authorization |
 | --- | --- |
-| Found a world | Creator covering the institution |
-| Edit Genesis | Contributor for the target world or all worlds |
-| Read browser pages | Institution-wide Reader |
-| Read the MCP catalogue | Institution-wide Reader |
+| Found a world | Institution-wide Reader and Creator |
+| Edit Genesis | Reader and Contributor, each covering the target world |
+| Browse or discover the catalogue | At least one effective Reader grant |
+| Read a world | Reader for the target world or all worlds |
 
-The host checks founding at navigation and submission. The Genesis write
-callback returns the resolved principal ID for attribution only on success.
+The host checks founding at navigation and submission. The module checks
+again before insertion. Browser operations resolve the authenticated
+session through the scoped `WorldForge.Caller` callback. The callback
+validates the OpenIdConnect identity and active World Forge participation.
+MCP resolves the same actor fields through the institutional dispatcher.
+Use the participant ID for assignments and the principal ID for credit.
+
+`WorldForge.Browse` permits entry to the filtered catalogue. It authorizes
+no individual record. `WorldForge.Read` without a target still requires
+an institution-wide Reader assignment. For a scoped read, pass the world
+ID as the resource. `WorldForge.Found` combines the two institution-wide
+requirements. The module applies the current grants again at each operation.
 A missing module, invalid world ID, failed lookup or unavailable journal
-denies access. Neither an old token nor root administration substitutes for
-a grant. Revocations apply on the next check. Revoke overlapping grants
-separately.
+denies access. Revoke overlapping grants separately.
 
-Every browser page currently uses a general read check. A scoped Reader
-alone cannot open these pages or the unfiltered catalogue. Assign Reader
-separately to writers who need the browser.
+For local integration tests, build the pinned module bundle and set
+`WORLD_GRANTS_TEST_MONGO=1` only with a disposable MongoDB on loopback port
+37029. The catalogue tests create temporary databases and read-only users
+and exercise signed Human and Agentic calls through in-process gRPC.
 
 ## Rollout
 
-Deploy the pinned World Forge module with the matching Runtime and Web host as described in [MODULE-QUERIES.md](MODULE-QUERIES.md). Confirm current assignments before deployment. After rollout,
+Publish the World Forge commit first. Verify that the Web gitlink and module manifest reference that commit. Rebuild and deploy the module together with the matching Runtime and Web host as described in [MODULE-QUERIES.md](MODULE-QUERIES.md). Confirm current assignments before deployment. After rollout,
 test a permitted reader and writer and a participant without the grant. If rollback
 is needed, reconcile changes and revocations before restoring an older
 host that trusts group claims. Keep writes closed if that would restore
