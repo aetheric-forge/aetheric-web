@@ -84,8 +84,8 @@ failure fields. Verify discovery and a read after activating the matched plugin 
 Use the same fresh client token through MCP for each step. Never copy the token into a request body or diagnostic log.
 
 1. Call `campus_whoami(institution="world-forge")` and verify an active participant.
-2. Call `campus_capabilities(institution="world-forge")`. With an institution-wide Reader grant expect `world-forge.worlds`. An active participant missing that grant sees an empty list.
-3. Call `campus_query(institution="world-forge", capability="world-forge.worlds")`. Expect only world IDs, names and phases. Compare against the catalogue, including Istren if present.
+2. Call `campus_capabilities(institution="world-forge")`. With any effective Reader grant expect `world-forge.worlds`. An active participant missing that grant sees an empty list.
+3. Call `campus_query(institution="world-forge", capability="world-forge.worlds")`. Expect only world IDs, names and phases. Compare with the same participant’s filtered browser list. Verify a scoped Reader cannot see unrelated worlds.
 4. Check existing Governance and External Relations discovery with their authorized principals. Verify a participant in another institution alone cannot discover World Forge data.
 
 A successful catalogue query confirms read access only. Editing, founding and Game Room actions are outside this pilot. Game Room is a capability of World Forge. Future campaign operations remain in the world-forge namespace and must check campaign assignments before revealing any private data.
@@ -141,7 +141,9 @@ These checks measure token claims. They cannot enumerate dormant users.
 
 ### World Forge Reader enforcement
 
-Web checks active participation and an institution-wide Reader assignment
-on every browser authorization, catalogue discovery and direct query.
+Web verifies active participation on each invocation. Discovery checks for
+an effective Reader assignment without listing any world IDs. The catalogue
+recomputes the union of current Reader scopes before querying MongoDB.
+A general Reader sees all worlds. The parameterless request is unchanged.
 Discovery reports WorldForge.Read as the requirement. Missing or unavailable
 grants prevent successful access. A failed policy lookup can return Internal.
