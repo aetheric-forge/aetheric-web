@@ -29,6 +29,45 @@ public sealed class HumanOnboardingTests : IDisposable
          new("forge:person-id", person.ToString()), new(ClaimTypes.Name, "Member")], "Cookies"));
 
     [Fact]
+    public async Task Library_drafts_follow_the_active_operator_and_never_the_sponsor_alone()
+    {
+        var author = Guid.NewGuid();
+        var sponsor = Guid.NewGuid();
+        var op = Guid.NewGuid();
+        var a = Guid.NewGuid();
+        var s = Guid.NewGuid();
+        var o = Guid.NewGuid();
+        var shell = new ShellNavigation(true, new HashSet<string> { "library" });
+        var revision = await Administration.ApplyAsync(root, 0, [
+            new RegisterPrincipal(sponsor, PrincipalKind.Human), new BindIdentity(sponsor, new("issuer", "s")),
+            new RegisterPrincipal(op, PrincipalKind.Human), new BindIdentity(op, new("issuer", "o")),
+            new RegisterPrincipal(author, PrincipalKind.Agentic), new BindIdentity(author, new("issuer", "a")),
+            new Admit(s, sponsor, "library", "Sponsor", "", null, null),
+            new Admit(o, op, "library", "Operator", "", null, null),
+            new Admit(a, author, "library", "Author", "", s, o)], default);
+        var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
+        builder.Services.AddSingleton(shell);
+        builder.Configuration.AddConfiguration(Config);
+        builder.Services.AddForgeAuthorization(builder.Environment, builder.Configuration);
+        await using var app = builder.Build();
+        using var scope = app.Services.CreateScope();
+        var authors = scope.ServiceProvider.GetRequiredKeyedService<Func<QueryActor, CancellationToken, Task<Guid[]>>>("Library.DraftAuthors");
+        Task<Guid[]> Allowed(Guid principal, Guid participant, string sub) =>
+            authors(new(principal, participant, "issuer", sub, null, Guid.NewGuid()), default);
+        Assert.Contains(a, await Allowed(author, a, "a"));
+        Assert.Contains(a, await Allowed(op, o, "o"));
+        Assert.DoesNotContain(a, await Allowed(sponsor, s, "s"));
+        Assert.Empty(await Allowed(author, a, "s"));
+        revision = await Administration.ApplyAsync(root, revision, [new Assign(a, s, s)], default);
+        Assert.DoesNotContain(a, await Allowed(op, o, "o"));
+        Assert.Contains(a, await Allowed(sponsor, s, "s"));
+        await Administration.ApplyAsync(root, revision, [new ChangeParticipant(a,
+            AethericForge.Runtime.Abstractions.Interfaces.Identity.Lifecycle.IdentityState.Suspended)], default);
+        Assert.Empty(await Allowed(author, a, "a"));
+        Assert.DoesNotContain(a, await Allowed(sponsor, s, "s"));
+    }
+
+    [Fact]
     public async Task ForgeAccessRequiresParticipationAndCurrentGrants()
     {
         var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateBuilder();
