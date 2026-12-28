@@ -46,7 +46,7 @@
             {
                 <p>The reviewer is unavailable or does not support sponsored admission.</p>
             }
-            @foreach (var institution in Shell.CampusInstitutions.Where(i => i.Id is HumanOnboarding.Forge or HumanOnboarding.Office))
+            @foreach (var institution in Shell.CampusInstitutions.Where(i => HumanOnboarding.SupportsAdmission(i.Id)))
             {
                 var members = queue.Participants.Where(p => p.Institution == institution.Id).ToArray();
                 var sponsors = members.Where(p => p.Classification == PrincipalKind.Human).ToArray();
@@ -118,7 +118,7 @@
                 }
                 else if (item.Admission is { } admission)
                 {
-                    <h2>@(admission.Institution == HumanOnboarding.Forge ? "World Forge" : "Federation · External Relations")</h2>
+                    <h2>@(admission.Institution switch { HumanOnboarding.Forge => "World Forge", HumanOnboarding.Office => "Federation · External Relations", HumanOnboarding.Library => "Library", _ => admission.Institution })</h2>
                     <p>@admission.DisplayName · Human Principal <code>@admission.PrincipalId</code></p>
                     <p>Admission grants no roles or outreach mandate.</p>
                 }

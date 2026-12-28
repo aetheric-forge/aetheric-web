@@ -98,6 +98,28 @@
             }
         }
 
+        @if (library is { Available: OnboardingAction.RequestAdmission } libraryRequest)
+        {
+            <h2>Library</h2>
+            <p>Active Library participants who are human can sponsor agents in the Library.</p>
+            @if (libraryRequest.ReviewUnavailable)
+            {
+                <p>Participation requests are currently unavailable.</p>
+            }
+            else if (libraryRequest.PendingReference != null)
+            {
+                <p>Library admission pending · <code>@libraryRequest.PendingReference</code></p>
+            }
+            else
+            {
+                @if (libraryRequest.Declined) { <p>The previous request was declined.</p> }
+                <form method="post" @formname="request-library" @onsubmit="AdmitLibrary">
+                    <AntiforgeryToken />
+                    <button class="btn btn-primary">Request participation in Library</button>
+                </form>
+            }
+        }
+
         @if (Shell.HasModule(HumanOnboarding.Office))
         {
             <p class="mt-4">External Relations is an office of Federation. Admission grants no roles or outreach mandate.</p>
@@ -115,8 +137,9 @@
 
 @code {
     [CascadingParameter] private HttpContext Context { get; set; } = default!;
-    private InstitutionalProfile? profile, forge;
-    private Task AdmitForge() => Load(null, true);
+    private InstitutionalProfile? profile, forge, library;
+    private Task AdmitLibrary() => Load(target: HumanOnboarding.Library);
+    private Task AdmitForge() => Load(target: HumanOnboarding.Forge);
     private string? error;
     private bool canOpen;
 
@@ -124,7 +147,7 @@
     private Task Register() => Load(OnboardingAction.Register);
     private Task Admit() => Load(OnboardingAction.RequestAdmission);
 
-    private async Task Load(OnboardingAction? action = null, bool submitForge = false)
+    private async Task Load(OnboardingAction? action = null, string? target = null)
     {
         Context.Response.Headers.CacheControl = "private, no-store";
         try
@@ -132,8 +155,11 @@
             canOpen = (await Authorization.AuthorizeAsync(Context.User, "ExternalRelations.Administrator")).Succeeded
                 && Context.Request.Cookies[ForgeAuthenticationExtensions.ViewAsUserCookieName] != "1";
             if (Shell.HasModule(HumanOnboarding.Forge))
-                forge = await Onboarding.ResolveAsync(Context.User, submitForge ? OnboardingAction.RequestAdmission : null,
+                forge = await Onboarding.ResolveAsync(Context.User, target == HumanOnboarding.Forge ? OnboardingAction.RequestAdmission : null,
                     Context.RequestAborted, HumanOnboarding.Forge);
+            if (Shell.HasModule(HumanOnboarding.Library))
+                library = await Onboarding.ResolveAsync(Context.User, target == HumanOnboarding.Library ? OnboardingAction.RequestAdmission : null,
+                    Context.RequestAborted, HumanOnboarding.Library);
             profile = await Onboarding.ResolveAsync(Context.User, action, Context.RequestAborted);
         }
         catch (UnauthorizedAccessException)

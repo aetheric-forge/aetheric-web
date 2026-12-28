@@ -54,8 +54,8 @@ public sealed class PrincipalRequests(IConfiguration config)
                 when p.Id != Guid.Empty && p.Id == b.PrincipalId && register.FindPrincipal(p.Id) == null
                 && !string.IsNullOrWhiteSpace(b.Identity.Issuer) && !string.IsNullOrWhiteSpace(b.Identity.Subject)
                 && register.Resolve(b.Identity) == null => JsonSerializer.Serialize(b.Identity),
-            [Admit { Institution: HumanOnboarding.Office or HumanOnboarding.Forge, Sponsor: null, Operator: null, Description: "" } a]
-                when a.Id != Guid.Empty && !string.IsNullOrWhiteSpace(a.DisplayName)
+            [Admit { Sponsor: null, Operator: null, Description: "" } a]
+                when HumanOnboarding.SupportsAdmission(a.Institution) && a.Id != Guid.Empty && !string.IsNullOrWhiteSpace(a.DisplayName)
                 && register.FindParticipant(a.Id) == null && register.FindParticipation(a.PrincipalId, a.Institution) == null
                 && register.FindPrincipal(a.PrincipalId) is { Kind: PrincipalKind.Human, State: IdentityState.Active }
                     => $"{a.PrincipalId:D}/{a.Institution}",
@@ -106,7 +106,7 @@ public sealed class PrincipalRequests(IConfiguration config)
 
     public async Task<Guid> AdmitAgentAsync(AgentAdmission admission, ExternalIdentity reviewer, CancellationToken ct)
     {
-        if (admission.Institution is not (HumanOnboarding.Forge or HumanOnboarding.Office)
+        if (!HumanOnboarding.SupportsAdmission(admission.Institution)
             || string.IsNullOrWhiteSpace(admission.DisplayName) || admission.DisplayName.Length > 120
             || string.IsNullOrWhiteSpace(reviewer.Issuer) || string.IsNullOrWhiteSpace(reviewer.Subject))
             throw new InvalidDataException();

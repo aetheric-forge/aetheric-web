@@ -17,6 +17,9 @@ public sealed class HumanOnboarding(IConfiguration configuration, ShellNavigatio
     public const string Office = "external-relations";
 
     public const string Forge = "world-forge";
+    public const string Library = "library";
+
+    public static bool SupportsAdmission(string institution) => institution is Office or Forge or Library;
 
     internal static (ExternalIdentity Identity, Guid Person) Session(ClaimsPrincipal user)
     {
@@ -36,7 +39,7 @@ public sealed class HumanOnboarding(IConfiguration configuration, ShellNavigatio
     public async Task<InstitutionalProfile> ResolveAsync(ClaimsPrincipal user,
         OnboardingAction? submit = null, CancellationToken ct = default, string institution = Office)
     {
-        if (!shell.FullCampus || institution is not (Office or Forge)) throw new UnauthorizedAccessException();
+        if (!shell.FullCampus || !SupportsAdmission(institution)) throw new UnauthorizedAccessException();
         var (external, person) = Session(user);
 
         var path = configuration["Campus:Journal"];
