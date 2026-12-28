@@ -88,7 +88,7 @@ Use the same fresh client token through MCP for each step. Never copy the token 
 3. Call `campus_query(institution="world-forge", capability="world-forge.worlds")`. Expect only world IDs, names and phases. Compare with the same participant’s filtered browser list. Verify a scoped Reader cannot see unrelated worlds.
 4. Check existing Governance and External Relations discovery with their authorized principals. Verify a participant in another institution alone cannot discover World Forge data.
 
-A successful catalogue query confirms read access only. Editing, founding and Game Room actions are outside this pilot. Game Room is a capability of World Forge. Future campaign operations remain in the world-forge namespace and must check campaign assignments before revealing any private data.
+A successful catalogue query confirms read access only. Founding and subject creation require separate grants. Game Room actions remain outside this pilot. Game Room is a capability of World Forge. Future campaign operations remain in the world-forge namespace and must check campaign assignments before revealing any private data.
 
 ## Root administration
 
@@ -159,3 +159,31 @@ Test the packaged module with disposable fixtures in ScopedCatalogueTests.
 Both Human and Agentic calls must see only the allowed data, receive the
 same denial for inaccessible worlds, and lose access after Reader revocation.
 No live participant, grant change or production command is needed.
+
+### World Forge command integration
+
+The Web module owner uses the same Discover, Query and Execute RPCs as
+the Admin owner. Admin retains its explicit Governance and External Relations
+dispatch. The gateway selects the configured owner by institution. World
+Forge registers its commands on the factory, sharing their definitions with
+the institution template. The pinned manifest supplies provisioning metadata.
+
+See [World Forge participation](WORLD-FORGE-PARTICIPATION.md) for the test
+sequence. When adding an institution, follow these steps.
+
+1. Identify its existing application services, resource IDs, grants and
+   concurrency rules. Make the browser and command handlers share those services.
+2. Implement IInstitutionQueries on its factory. Add each definition to the
+   template and keep the provisioning YAML aligned. Declare typed inputs,
+   results, permissions, scope and retry constraints. Use a local slug and let
+   Campus qualify it once.
+3. Check eligible scope at discovery. At invocation check the actual target
+   and enforce grants at the application boundary. Use the Campus-resolved
+   participant for access and retain principal credit. Never infer authority
+   from a sponsor, operator or administrator relationship.
+4. Exercise signed Human and Agentic calls, missing and inactive affiliations,
+   direct calls, wrong targets, retries, conflicts and browser readback using
+   synthetic fixtures. Check mounting and the existing Admin owner.
+5. Publish the module before updating the Web manifest and gitlink and the
+   Admin provisioning revision and gitlink. Verify bundle hashes, owner routing
+   and database privileges. Deployment and production grants are separate decisions.
