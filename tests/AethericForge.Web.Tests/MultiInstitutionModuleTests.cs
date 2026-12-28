@@ -33,6 +33,7 @@ using Xunit;
 
 namespace AethericForge.Web.Tests;
 
+[Collection(nameof(ModuleLifetimeCollection))]
 public sealed class MultiInstitutionModuleTests
 {
     private sealed class AnonymousAuthentication : AuthenticationStateProvider

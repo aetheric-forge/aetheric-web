@@ -26,6 +26,12 @@ using Xunit;
 
 namespace AethericForge.Web.Tests;
 
+// These module lifetime tests force process-wide collections. Do not run them
+// while another test is acquiring a collectible plugin context.
+[CollectionDefinition(nameof(ModuleLifetimeCollection), DisableParallelization = true)]
+public sealed class ModuleLifetimeCollection { }
+
+[Collection(nameof(ModuleLifetimeCollection))]
 public class GitInstitutionModuleTests
 {
     private sealed class AnonymousAuthentication : AuthenticationStateProvider
