@@ -110,9 +110,11 @@ public sealed class MultiInstitutionModuleTests
         Assert.Equal("World Forge", module.Resolve(campus).Context.Template.Descriptor.Name);
         Assert.Same(module, provider.GetRequiredKeyedService<GitInstitutionWebModule>("world-forge"));
         var queries = provider.GetRequiredKeyedService<ModuleQueries>("world-forge");
-        Assert.All(queries.Operations.Values, op => Assert.Equal("WorldForge.Read", op.Contract.Permission));
+        Assert.All(queries.Operations.Values.Where(op => op.Contract.Kind == AethericForge.Runtime.Institutions.Abstractions.Primitives.OperationKind.Query), op => Assert.Equal("WorldForge.Read", op.Contract.Permission));
         Assert.Contains("world-forge.worlds", queries.Operations.Keys);
-        Assert.Equal(9, queries.Operations.Count);
+        Assert.Equal(11, queries.Operations.Count);
+        Assert.Equal("WorldForge.Create", queries.Operations["world-forge.found-world"].Contract.Permission);
+        Assert.Equal("WorldForge.Contribute", queries.Operations["world-forge.create-subject"].Contract.Permission);
         Assert.Null(provider.GetKeyedService<ModuleQueries>("game-room"));
     }
 

@@ -115,6 +115,16 @@ public sealed partial class ModuleQueryTests : IDisposable
         await Denied(client.DiscoverAsync(request, Token(member: "campus-members")));
         await Denied(client.DiscoverAsync(request, Token(group: "/unit/forge-admins")));
         await Denied(client.DiscoverAsync(request, Token(subject: "unknown")), StatusCode.FailedPrecondition);
+        var outsider = Guid.NewGuid();
+        revision = await Administration.ApplyAsync(root.FullName, revision, [
+            new RegisterPrincipal(outsider, PrincipalKind.Human),
+            new BindIdentity(outsider, new(Issuer, "outsider"))
+        ], default);
+        await Denied(client.DiscoverAsync(request, Token(subject: "outsider")), StatusCode.FailedPrecondition);
+        revision = await Administration.ApplyAsync(root.FullName, revision, [
+            new Admit(Guid.NewGuid(), outsider, "external-relations", "Member", "", null, null)
+        ], default);
+        await Denied(client.DiscoverAsync(request, Token(subject: "outsider")), StatusCode.FailedPrecondition);
         var admin = await client.DiscoverAsync(request, Token(group: "/forge-admins"));
         Assert.Empty(JsonDocument.Parse(admin.ResultJson).RootElement.GetProperty("capabilities").EnumerateArray());
         var token = Token("world-player");
@@ -157,18 +167,7 @@ public sealed partial class ModuleQueryTests : IDisposable
         using var http = gatewayApp.GetTestClient();
         http.DefaultRequestHeaders.Accept.ParseAdd("application/json, text/event-stream");
         http.DefaultRequestHeaders.Add("Authorization", token.Single().Value);
-        async Task<JsonElement> Tool(string name, object arguments)
-        {
-            using var response = await http.PostAsJsonAsync("/mcp", new {
-                jsonrpc = "2.0", id = 1, method = "tools/call", @params = new { name, arguments }
-            });
-            response.EnsureSuccessStatusCode();
-            var body = await response.Content.ReadAsStringAsync();
-            if (response.Content.Headers.ContentType?.MediaType == "text/event-stream")
-                body = body.Split('\n').First(line => line.StartsWith("data:") && line.Contains("result"))[5..];
-            var content = JsonSerializer.Deserialize<JsonElement>(body).GetProperty("result").GetProperty("content");
-            return JsonSerializer.Deserialize<JsonElement>(content[0].GetProperty("text").GetString()!);
-        }
+        Task<JsonElement> Tool(string name, object arguments) => InvokeTool(http, name, arguments);
         var metadata = await Tool("campus_capabilities", new { institution = Institution });
         var descriptions = metadata.GetProperty("result").GetProperty("capabilities");
         Assert.Equal(3, descriptions.GetArrayLength());
@@ -234,11 +233,30 @@ public sealed partial class ModuleQueryTests : IDisposable
         enabled.Add(Institution);
         revision = await Administration.ApplyAsync(root.FullName, revision, [new ChangePrincipal(principal, Suspended)], default);
         Assert.Equal("FailedPrecondition", (await Call("save", payload, true)).GetProperty("error").GetString());
-        await Administration.ApplyAsync(root.FullName, revision, [new ChangePrincipal(principal, Active),
+        revision = await Administration.ApplyAsync(root.FullName, revision, [new ChangePrincipal(principal, Active),
             new ChangeParticipant(participant, Suspended)], default);
         Assert.Equal("FailedPrecondition", (await Call("save", payload, true)).GetProperty("error").GetString());
         Assert.Equal(5, calls);
         await Denied(client.QueryAsync(request, token), StatusCode.FailedPrecondition);
+        await Administration.ApplyAsync(root.FullName, revision, [
+            new ChangeParticipant(participant, Active),
+            kind == PrincipalKind.Human ? new ChangePrincipal(principal, Retired) : new ChangeParticipant(participant, Retired)
+        ], default);
+        Assert.Equal("FailedPrecondition", (await Call("save", payload, true)).GetProperty("error").GetString());
+        Assert.Equal(5, calls);
+    }
+
+    static async Task<JsonElement> InvokeTool(HttpClient http, string name, object arguments)
+    {
+        using var response = await http.PostAsJsonAsync("/mcp", new {
+            jsonrpc = "2.0", id = 1, method = "tools/call", @params = new { name, arguments }
+        });
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadAsStringAsync();
+        if (response.Content.Headers.ContentType?.MediaType == "text/event-stream")
+            body = body.Split('\n').First(line => line.StartsWith("data:") && line.Contains("result"))[5..];
+        var content = JsonSerializer.Deserialize<JsonElement>(body).GetProperty("result").GetProperty("content");
+        return JsonSerializer.Deserialize<JsonElement>(content[0].GetProperty("text").GetString()!);
     }
 
     private async Task<(WebApplicationBuilder Builder, Guid Principal, Guid Participant, int Revision,
