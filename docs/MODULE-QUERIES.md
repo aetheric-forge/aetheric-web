@@ -147,3 +147,15 @@ recomputes the union of current Reader scopes before querying MongoDB.
 A general Reader sees all worlds. The parameterless request is unchanged.
 Discovery reports WorldForge.Read as the requirement. Missing or unavailable
 grants prevent successful access. A failed policy lookup can return Internal.
+
+Genesis adds eight read-only queries. With a scoped Reader, discover
+`world-forge.world`, `subjects`, `subject`, `classifications`,
+`relationship-types`, `relationships`, `questions` and `decisions` under
+the same prefix. Use the pinned institution's GENESIS.md for fields and
+paging. Each call must include a readable Genesis world ID as `world`.
+For a subject, also pass `id`. For decisions, `id` is the question ID.
+
+Test the packaged module with disposable fixtures in ScopedCatalogueTests.
+Both Human and Agentic calls must see only the allowed data, receive the
+same denial for inaccessible worlds, and lose access after Reader revocation.
+No live participant, grant change or production command is needed.

@@ -92,6 +92,14 @@ public sealed partial class ModuleQueryTests
                     ["Premise"] = "Private", ["FounderSubject"] = "secret", ["FounderScheme"] = "fixture",
                     ["FoundedAtUtc"] = DateTime.UtcNow
                 });
+            var subjects = db.GetCollection<BsonDocument>("subjects");
+            foreach (var id in new[] { visible, hidden })
+                await subjects.InsertOneAsync(new BsonDocument
+                {
+                    ["_id"] = id, ["WorldId"] = id, ["Name"] = id == visible ? "Mill" : "Hidden",
+                    ["Summary"] = "River", ["Details"] = "Stone", ["Classes"] = new BsonArray(),
+                    ["Revision"] = 2, ["Request"] = "private"
+                });
             Task Grant(Guid member, string world) => grants.InsertOneAsync(new BsonDocument
             {
                 ["_id"] = Guid.NewGuid().ToString("N"), ["Participant"] = member.ToString("N"),
@@ -118,8 +126,45 @@ public sealed partial class ModuleQueryTests
             var item = Assert.Single(JsonSerializer.Deserialize<JsonElement>(json).EnumerateArray());
             Assert.Equal(visible, item.GetProperty("id").GetString());
             Assert.Equal(new[] { "id", "name", "phase" }, item.EnumerateObject().Select(p => p.Name));
+            foreach (var operation in new[] { "world", "subjects", "subject", "classifications",
+                         "relationships", "relationship-types", "questions", "decisions" })
+            {
+                request.Capability = "world-forge." + operation;
+                Assert.Contains(request.Capability, discovery);
+                string Input(string world) => operation is "subject" or "decisions"
+                    ? JsonSerializer.Serialize(new { world, id = visible }) : JsonSerializer.Serialize(new { world });
+                request.CommandJson = Input(hidden);
+                var denied = await Assert.ThrowsAsync<RpcException>(() => api.QueryAsync(request, token).ResponseAsync);
+                Assert.Equal(StatusCode.PermissionDenied, denied.StatusCode);
+                request.CommandJson = Input(visible);
+                var reply = await api.QueryAsync(request, token);
+                if (operation == "world")
+                {
+                    Assert.Contains("Private", reply.ResultJson);
+                    Assert.DoesNotContain("secret", reply.ResultJson);
+                }
+                else if (operation == "subjects")
+                {
+                    var row = Assert.Single(JsonSerializer.Deserialize<JsonElement>(reply.ResultJson).EnumerateArray());
+                    Assert.Equal("Mill", row.GetProperty("name").GetString());
+                    Assert.False(row.TryGetProperty("details", out _));
+                }
+                else if (operation == "subject")
+                {
+                    Assert.Contains("Stone", reply.ResultJson);
+                    Assert.DoesNotContain("private", reply.ResultJson);
+                    request.CommandJson = JsonSerializer.Serialize(new { world = visible, id = hidden });
+                    Assert.Equal("Unavailable", (await api.QueryAsync(request, token)).ApplicationCode);
+                }
+                else if (operation == "decisions") Assert.Equal("Unavailable", reply.ApplicationCode);
+                else Assert.Equal("[]", reply.ResultJson);
+            }
             await grants.DeleteManyAsync(new BsonDocument("Scope", visible));
             Assert.False((await browser.AuthorizeAsync(user, visible, Read)).Succeeded);
+            var revoked = await Assert.ThrowsAsync<RpcException>(() => api.QueryAsync(request, token).ResponseAsync);
+            Assert.Equal(StatusCode.PermissionDenied, revoked.StatusCode);
+            request.Capability = "world-forge.worlds";
+            request.CommandJson = "";
             var error = await Assert.ThrowsAsync<RpcException>(() => api.QueryAsync(request, token).ResponseAsync);
             Assert.Equal(StatusCode.PermissionDenied, error.StatusCode);
         }
