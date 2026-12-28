@@ -19,7 +19,7 @@
     {
       "Id": "library",
       "Repository": "https://github.com/aetheric-forge/library",
-      "Revision": "566b816ecfd884b4a502e2de254610d6bd149925",
+      "Revision": "50eb9624d708f5c13159d613342feed8572e892e",
       "SourcePath": "institutions/library",
       "ConfigurationSection": "Library",
       "Project": "Library.Web/Library.Web.csproj",
