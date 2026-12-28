@@ -28,6 +28,9 @@ public static class ForgeAuthorizationExtensions
 
         services.TryAddScoped<ICampusIdentity>(_ => new CampusIdentity(
             configuration["Campus:Journal"] is { } path && Path.IsPathFullyQualified(path) ? path : null));
+        services.AddKeyedScoped<Func<ClaimsPrincipal, CancellationToken, Task<(Guid Caller, Dictionary<Guid, string> Authors)>>>(
+            "Library.BrowserAuthors", (sp, _) => (user, ct) =>
+                LibraryDraftAccess.BrowserAsync(sp.GetRequiredService<ShellNavigation>(), configuration, user, ct));
         services.AddKeyedScoped<Func<QueryActor, CancellationToken, Task<Guid[]>>>(
             "Library.DraftAuthors", (sp, _) => (actor, ct) =>
                 LibraryDraftAccess.AuthorsAsync(sp.GetRequiredService<ShellNavigation>(), configuration, actor, ct));

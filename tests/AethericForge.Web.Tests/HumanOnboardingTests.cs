@@ -54,15 +54,26 @@ public sealed class HumanOnboardingTests : IDisposable
         var authors = scope.ServiceProvider.GetRequiredKeyedService<Func<QueryActor, CancellationToken, Task<Guid[]>>>("Library.DraftAuthors");
         Task<Guid[]> Allowed(Guid principal, Guid participant, string sub) =>
             authors(new(principal, participant, "issuer", sub, null, Guid.NewGuid()), default);
+        var browser = scope.ServiceProvider.GetRequiredKeyedService<Func<ClaimsPrincipal, CancellationToken, Task<(Guid Caller, Dictionary<Guid, string> Authors)>>>("Library.BrowserAuthors");
+        var access = await browser(User("o"), default);
+        Assert.Equal(o, access.Caller);
+        Assert.Equal("Operator", access.Authors[o]);
+        Assert.Equal("Author", access.Authors[a]);
+        Assert.DoesNotContain(a, (await browser(User("s"), default)).Authors.Keys);
+        Assert.Empty((await browser(User("unregistered"), default)).Authors);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => browser(new ClaimsPrincipal(), default));
         Assert.Contains(a, await Allowed(author, a, "a"));
         Assert.Contains(a, await Allowed(op, o, "o"));
         Assert.DoesNotContain(a, await Allowed(sponsor, s, "s"));
         Assert.Empty(await Allowed(author, a, "s"));
         revision = await Administration.ApplyAsync(root, revision, [new Assign(a, s, s)], default);
+        Assert.DoesNotContain(a, (await browser(User("o"), default)).Authors.Keys);
+        Assert.Contains(a, (await browser(User("s"), default)).Authors.Keys);
         Assert.DoesNotContain(a, await Allowed(op, o, "o"));
         Assert.Contains(a, await Allowed(sponsor, s, "s"));
         await Administration.ApplyAsync(root, revision, [new ChangeParticipant(a,
             AethericForge.Runtime.Abstractions.Interfaces.Identity.Lifecycle.IdentityState.Suspended)], default);
+        Assert.DoesNotContain(a, (await browser(User("s"), default)).Authors.Keys);
         Assert.Empty(await Allowed(author, a, "a"));
         Assert.DoesNotContain(a, await Allowed(sponsor, s, "s"));
     }
