@@ -72,6 +72,8 @@ public sealed class MultiInstitutionModuleTests
 
     [Theory]
     [InlineData("library", "/library")]
+    [InlineData("library", "/library/drafts")]
+    [InlineData("library", "/library/drafts/{DraftId:guid}")]
     [InlineData("library", "/library/articles/new")]
     [InlineData("world-forge", "/world-forge")]
     [InlineData("world-forge", "/world-forge/worlds/new")]
