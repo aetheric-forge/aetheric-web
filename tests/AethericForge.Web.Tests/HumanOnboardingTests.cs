@@ -337,11 +337,12 @@ public sealed class HumanOnboardingTests : IDisposable
         Assert.Contains("reviewer", journal.Entries.Last().Administrator);
     }
 
-    [Fact]
-    public async Task ForgeOnlyCampusAdmitsHumanAndSponsoredAgentThroughReviewer()
+    [Theory]
+    [InlineData(HumanOnboarding.Forge)]
+    [InlineData(HumanOnboarding.Library)]
+    public async Task SingleInstitutionCampusAdmitsHumanAndSponsoredAgentThroughReviewer(string institution)
     {
         if (!OperatingSystem.IsLinux()) return;
-        const string forge = HumanOnboarding.Forge;
         var human = Guid.NewGuid();
         var agent = Guid.NewGuid();
         var foreign = Guid.NewGuid();
@@ -349,10 +350,10 @@ public sealed class HumanOnboardingTests : IDisposable
             new RegisterPrincipal(human, PrincipalKind.Human), new BindIdentity(human, new("issuer", "human")),
             new Admit(foreign, human, "other", "Human", "", null, null),
             new RegisterPrincipal(agent, PrincipalKind.Agentic), new BindIdentity(agent, new("issuer", "agent"))], default);
-        var shell = new ShellNavigation(true, new HashSet<string> { forge });
+        var shell = new ShellNavigation(true, new HashSet<string> { institution });
         var context = new DefaultHttpContext { User = User() };
         ((ClaimsIdentity)context.User.Identity!).AddClaim(new("groups", ForgeAuthorizationExtensions.AdministratorGroup));
-        await new HumanOnboarding(Config, shell).ResolveAsync(context.User, OnboardingAction.RequestAdmission, institution: forge);
+        await new HumanOnboarding(Config, shell).ResolveAsync(context.User, OnboardingAction.RequestAdmission, institution: institution);
         var builder = Microsoft.AspNetCore.Builder.WebApplication.CreateSlimBuilder();
         builder.Configuration.AddConfiguration(Config);
         builder.Services.AddSingleton(shell);
@@ -377,7 +378,7 @@ public sealed class HumanOnboardingTests : IDisposable
             await review.SubmitAsync(context, decision);
             queue = await review.ListAsync(context);
             var sponsor = request.Admission!.Id;
-            var admission = new AgentAdmission(queue.Revision, Assert.Single(queue.Agents).Id, forge, "Agent", sponsor, sponsor);
+            var admission = new AgentAdmission(queue.Revision, Assert.Single(queue.Agents).Id, institution, "Agent", sponsor, sponsor);
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => disabled.AdmitAgentAsync(context, admission));
             context.Request.Headers.Cookie = "ViewAsUser=1";
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => review.AdmitAgentAsync(context, admission));
@@ -396,13 +397,14 @@ public sealed class HumanOnboardingTests : IDisposable
             var id = await review.AdmitAgentAsync(context, admission);
             Assert.Null(await grant(user, world, default));
             approved = id;
-            Assert.Equal(agent, await grant(user, world, default));
+            Assert.Equal<Guid?>(institution == HumanOnboarding.Forge ? agent : null, await grant(user, world, default));
             Assert.False((await auth.AuthorizeAsync(user, "WorldForge.Create")).Succeeded);
             ((ClaimsIdentity)user.Identity!).AddClaim(new("groups", "world-creator"));
             Assert.False((await auth.AuthorizeAsync(user, "WorldForge.Create")).Succeeded);
             var latest = await review.ListAsync(context);
             Assert.Equal(queue.Revision + 1, latest.Revision);
             var member = Assert.Single(Assert.Single(latest.Agents).Memberships);
+            Assert.Equal(institution, member.Institution);
             Assert.Equal(id, member.Id);
             Assert.Equal(sponsor, member.Sponsor);
             Assert.Equal(sponsor, member.Operator);

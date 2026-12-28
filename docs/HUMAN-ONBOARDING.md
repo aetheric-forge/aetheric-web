@@ -6,7 +6,7 @@ Sign out and back in through Keycloak after upgrading. In the full Campus sideba
 
 1. Check the Person ID. If you have an existing unbound Principal (including a sponsor created during Athena setup), tell the administrator before requesting registration. They can bind the existing Human instead.
 2. Request Human Principal registration. Keep the review reference. Refresh after approval to see the durable Principal ID, kind and state.
-3. With an active Human, request participation separately for each enabled institution (World Forge or External Relations). Refresh after administrator approval to see the Participant ID and status. Existing admissions, including suspended or retired ones, cannot be replaced through this form.
+3. With an active Human, request participation separately for each enabled institution (World Forge, Library or External Relations). Refresh after administrator approval to see the Participant ID and status. Existing admissions, including suspended or retired ones, cannot be replaced through this form.
 
 ## Administrator review
 
@@ -23,7 +23,7 @@ Every approval rechecks the exact proposal, journal revision and allowed change 
 
 Deploy matching Campus and reviewer images. The Campus host checks administrator mode and the enabled target module. The private reviewer socket trusts only that host. The form requires a successful capability check and stays unavailable with an older reviewer. Human approvals continue using the existing decision endpoint.
 
-1. In **Administration → Principal Requests**, find **Sponsored agent admission** and the target institution. World Forge works independently of External Relations.
+1. In **Administration → Principal Requests**, find **Sponsored agent admission** and the target institution. Library and World Forge each work independently of External Relations. Approve the human sponsor’s participation in the target institution first.
 2. Verify the existing active agent's Principal ID against its authenticated Campus identity. Check its other affiliations for context. Existing admissions show their state and cannot be replaced here.
 3. Enter the display name and choose an active human sponsor in this institution. Optionally select an active operator from the same institution. Check the participant IDs and confirm authority before submitting.
 4. Record the new Participant ID. Verify it with the agent's own authenticated `campus_whoami` for the target institution. The Principal ID must be unchanged. A conflict or lost response requires a refresh before retrying.
