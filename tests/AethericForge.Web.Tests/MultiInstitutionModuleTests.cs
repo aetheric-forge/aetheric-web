@@ -115,7 +115,20 @@ public sealed class MultiInstitutionModuleTests
         var queries = provider.GetRequiredKeyedService<ModuleQueries>("world-forge");
         Assert.All(queries.Operations.Values.Where(op => op.Contract.Kind == AethericForge.Runtime.Institutions.Abstractions.Primitives.OperationKind.Query), op => Assert.Equal("WorldForge.Read", op.Contract.Permission));
         Assert.Contains("world-forge.worlds", queries.Operations.Keys);
-        Assert.Equal(12, queries.Operations.Count);
+        Assert.Equal(20, queries.Operations.Count);
+        foreach (var name in new[] { "calendars", "calendar", "calendar-events", "calendar-event" })
+        {
+            var query = queries.Operations["world-forge." + name].Contract;
+            Assert.Equal(AethericForge.Runtime.Institutions.Abstractions.Primitives.OperationKind.Query, query.Kind);
+            Assert.Equal("WorldForge.Read", query.Permission);
+        }
+        foreach (var name in new[] { "create-calendar", "update-calendar", "create-calendar-event", "update-calendar-event" })
+        {
+            var command = queries.Operations["world-forge." + name].Contract;
+            Assert.Equal(AethericForge.Runtime.Institutions.Abstractions.Primitives.OperationKind.Command, command.Kind);
+            Assert.Equal("WorldForge.Contribute", command.Permission);
+            Assert.Equal("World", command.Scope);
+        }
         Assert.Equal("WorldForge.Create", queries.Operations["world-forge.found-world"].Contract.Permission);
         Assert.Equal("WorldForge.Contribute", queries.Operations["world-forge.create-subject"].Contract.Permission);
         var update = queries.Operations["world-forge.update-subject"].Contract;
