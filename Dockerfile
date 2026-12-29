@@ -11,8 +11,7 @@ RUN test -f AethericForge.Web/modules/parallel-you/module.json \
     && test -f AethericForge.Web/modules/decisions/module.json \
     && test -f AethericForge.Web/modules/external-relations/module.json \
     && test -f AethericForge.Web/modules/world-forge/module.json
-RUN --mount=type=cache,id=aetheric-web-nuget,target=/root/.nuget/packages,sharing=locked \
-    dotnet publish AethericForge.Web/AethericForge.Web.csproj \
+RUN dotnet publish AethericForge.Web/AethericForge.Web.csproj \
     -c Release \
     -o /app/publish
 
