@@ -22,8 +22,18 @@ The generated solution lives under `.module-build/` and is recreated each time.
 GitHub Actions reuses the NuGet package directory across builds. Project and dependency
 file changes rotate the cache key and the previous cache can supply unchanged packages.
 Both Docker builds require BuildKit and reuse a package cache on the same builder.
-A fresh runner or builder can always restore from scratch. Compiled modules, project
-assets and test results are rebuilt from the checked-out sources.
+A fresh runner or builder can always restore from scratch.
+
+Local builds and CI reuse completed bundles under `.module-build/bundles/`. After
+checking the Git pins, the builder compares each module's registry entry, SDK,
+platform, build script and root build settings and verifies the manifest and file
+hashes. Only misses enter restore and publish. The Web shell and tests still run.
+CI can restore a previous bundle set when one revision changes. Only selected,
+validated bundles are copied into the shell. Use trusted build caches only.
+
+Use `python3 scripts/build-institution-modules.py --module world-forge --rebuild`
+to refresh one bundle after changing external build settings or dependencies
+outside the checkout. Omit `--module world-forge` to refresh all six.
 
 The module bundle must be built before running or publishing the shell with Parallel You enabled.
 

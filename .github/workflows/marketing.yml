@@ -26,6 +26,16 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-nuget-net10-v1-${{ hashFiles('**/*.*proj', '**/*.props', '**/*.targets', '**/packages.lock.json', '**/[Nn]u[Gg]et.[Cc]onfig', '**/global.json') }}
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-nuget-net10-v1-
+      - name: Identify module SDK
+        id: module-sdk
+        run: echo "version=$(dotnet --version)" >> "$GITHUB_OUTPUT"
+      - name: Restore institution bundles
+        uses: actions/cache@v4
+        with:
+          path: .module-build/bundles
+          key: bundles-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.module-sdk.outputs.version }}-${{ hashFiles('institution-modules.json', 'scripts/build-institution-modules.py', '*.props', '*.targets', 'global.json', '*[Cc]onfig') }}
+          restore-keys: |
+            bundles-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.module-sdk.outputs.version }}-
       - run: python3 scripts/build-institution-modules.py
       - run: dotnet test tests/Marketing.PublicSite.Tests --configuration Release --nologo
       - run: dotnet test tests/AethericForge.Web.Tests --configuration Release --nologo
