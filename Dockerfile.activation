@@ -1,7 +1,21 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+# Keep the project tree intact for relative imports and ProjectReference paths.
+# Only restore inputs cross into the SDK stage before restore (legacy Docker compatible).
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS inputs
 WORKDIR /src
 COPY . .
-RUN dotnet publish tools/Decisions.Activation/Decisions.Activation.csproj -c Release -o /out
+RUN mkdir /restore && find . -type f \( \
+    -iname '*.*proj' -o -iname '*.props' -o -iname '*.targets' \
+    -o -iname 'packages*.lock.json' -o -iname 'nuget.config' -o -iname 'global.json' \
+    -o -iname '*.rsp' -o -iname '*.sln' -o -iname '*.slnx' \
+    \) -exec cp --parents -t /restore {} +
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY --from=inputs /restore/ ./
+RUN dotnet restore tools/Decisions.Activation/Decisions.Activation.csproj -p:Configuration=Release -m:1
+
+COPY . .
+RUN dotnet publish tools/Decisions.Activation/Decisions.Activation.csproj --no-restore -m:1 -c Release -o /out
 FROM mcr.microsoft.com/dotnet/runtime:10.0
 COPY --from=build /out /app
 # Private CA trust comes from the deployment at runtime.
