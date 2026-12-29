@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[1]
 shared = {"AethericForge.Runtime.Abstractions.Interfaces", "AethericForge.Runtime.Institutions.Abstractions", "AethericForge.Runtime.Models"}
@@ -14,6 +15,7 @@ specs = json.loads((root / "institution-modules.json").read_text())["Modules"]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--module", choices=[spec["Id"] for spec in specs], help="Build only the named module; omit for a full bundle build.")
 args = parser.parse_args()
+builds = []
 for spec in specs:
     if args.module is not None and spec["Id"] != args.module:
         continue
@@ -31,9 +33,25 @@ for spec in specs:
     code, assets = working / "code", working / "assets"
     outputs = [(spec["Project"], code)]
     if spec.get("AssetHost"): outputs.append((spec["AssetHost"], assets))
+    builds.append((spec, source, revision, code, assets, outputs))
+
+# Validate every selected pin before evaluating any project. Restore the selected
+# entry points together so NuGet evaluates shared project references once.
+build_root = root / ".module-build"
+build_root.mkdir(exist_ok=True)
+solution = ET.Element("Solution")
+for _, source, _, _, _, outputs in builds:
+    for project, _ in outputs:
+        ET.SubElement(solution, "Project", Path="../" + (source / project).relative_to(root).as_posix())
+restore_file = build_root / "modules.slnx"
+ET.ElementTree(solution).write(restore_file, encoding="utf-8")
+properties = ["-p:Configuration=Release", "-p:UseAppHost=false", "-m:1", "--nologo"]
+subprocess.run(["dotnet", "restore", str(restore_file), *properties], check=True)
+
+for spec, source, revision, code, assets, outputs in builds:
     for project, output in outputs:
         if output.exists(): shutil.rmtree(output)
-        subprocess.run(["dotnet", "publish", str(source / project), "--configuration", "Release", "--output", str(output), "--nologo", "-m:1", "-p:UseAppHost=false"], check=True)
+        subprocess.run(["dotnet", "publish", str(source / project), "--no-restore", "--output", str(output), *properties], check=True)
     bundle = root / "AethericForge.Web" / "modules" / spec["Id"]
     if bundle.exists(): shutil.rmtree(bundle)
     shutil.copytree(code, bundle)
