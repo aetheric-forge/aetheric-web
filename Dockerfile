@@ -24,6 +24,7 @@ RUN test -f AethericForge.Web/modules/parallel-you/module.json \
 RUN dotnet publish AethericForge.Web/AethericForge.Web.csproj --no-restore -m:1 \
     -c Release \
     -o /app/publish
+RUN test -s /app/publish/wwwroot/_framework/blazor.web.js
 
 # Runtime Stage
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
