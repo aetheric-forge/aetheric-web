@@ -11,11 +11,10 @@ RUN test -f AethericForge.Web/modules/parallel-you/module.json \
     && test -f AethericForge.Web/modules/decisions/module.json \
     && test -f AethericForge.Web/modules/external-relations/module.json \
     && test -f AethericForge.Web/modules/world-forge/module.json
-RUN dotnet restore AethericForge.Web/AethericForge.Web.csproj
-RUN dotnet publish AethericForge.Web/AethericForge.Web.csproj \
+RUN --mount=type=cache,id=aetheric-web-nuget,target=/root/.nuget/packages,sharing=locked \
+    dotnet publish AethericForge.Web/AethericForge.Web.csproj \
     -c Release \
-    -o /app/publish \
-    --no-restore
+    -o /app/publish
 
 # Runtime Stage
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime

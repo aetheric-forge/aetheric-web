@@ -14,6 +14,17 @@ dotnet test tests/AethericForge.Web.Tests --configuration Release
 docker build -t aethericforge-web:local .
 ```
 
+The module builder checks all selected revisions first, then restores the module and
+asset-host projects together before publishing. For a focused rebuild use
+`python3 scripts/build-institution-modules.py --module world-forge`.
+The generated solution lives under `.module-build/` and is recreated each time.
+
+GitHub Actions reuses the NuGet package directory across builds. Project and dependency
+file changes rotate the cache key and the previous cache can supply unchanged packages.
+Both Docker builds require BuildKit and reuse a package cache on the same builder.
+A fresh runner or builder can always restore from scratch. Compiled modules, project
+assets and test results are rebuilt from the checked-out sources.
+
 The module bundle must be built before running or publishing the shell with Parallel You enabled.
 
 Library, Archive, and Decisions also use pinned Git-backed modules. See
